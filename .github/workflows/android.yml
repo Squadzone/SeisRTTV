@@ -35,14 +35,19 @@ jobs:
         with:
           gradle-version: '9.9.3'
 
-      - name: Extract Build Version
+      - name: Increment Version Automatically
         id: version
         run: |
-          VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          VERSION_CODE=$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]//g')
+          RUN_NUM="${{ github.run_number }}"
+          VERSION_CODE=$((1000 + RUN_NUM))
+          VERSION_NAME="1.0.$RUN_NUM"
+          
+          sed -i "s/versionCode = [0-9]*/versionCode = $VERSION_CODE/g" app/build.gradle.kts
+          sed -i 's/versionName = "[^"]*"/versionName = "'$VERSION_NAME'"/g' app/build.gradle.kts
+          
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "Detected version: v${VERSION_NAME} (code ${VERSION_CODE})"
+          echo "Updated automatic build version to v${VERSION_NAME} (code ${VERSION_CODE})"
 
       - name: Prepare Debug Keystore
         run: |
