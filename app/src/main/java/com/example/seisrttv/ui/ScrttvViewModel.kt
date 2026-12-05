@@ -16,7 +16,6 @@ import com.example.seisrttv.data.prefs.SeedLinkPreferencesRepository
 import com.example.seisrttv.data.seedlink.SeedLinkClient
 import com.example.seisrttv.data.seedlink.SeedLinkPacket
 import com.example.seisrttv.data.xml.Sc3mlInventoryParser
-import com.example.seisrttv.service.SeismicMonitorService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -64,12 +63,7 @@ data class ScrttvUiState(
     val totalPackets: Long = 0L,
     val selectedTraceKey: StreamKey? = null,
     val showServerSheet: Boolean = false,
-    val showSettingsSheet: Boolean = false,
     val isDarkTheme: Boolean = true,
-    val backgroundEnabled: Boolean = true,
-    val foregroundEnabled: Boolean = true,
-    val notificationEnabled: Boolean = true,
-    val batteryOptimizationAllowed: Boolean = false,
     val inventoryImportState: InventoryImportUiState = InventoryImportUiState()
 ) {
     val isStreaming: Boolean
@@ -117,22 +111,12 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                     gainMode = saved.gainMode,
                     timeWindow = saved.timeWindow,
                     isDarkTheme = saved.isDarkTheme,
-                    backgroundEnabled = saved.backgroundEnabled,
-                    foregroundEnabled = saved.foregroundEnabled,
-                    notificationEnabled = saved.notificationEnabled,
-                    batteryOptimizationAllowed = saved.batteryOptimizationAllowed,
                     connectionStatus = ConnectionStatus.DISCONNECTED,
                     statusMessage = readyMessage
                 )
             }
             rebuildBuffers(cappedStreams, saved.filterPreset)
             renderSignal.trySend(Unit)
-        }
-
-        viewModelScope.launch {
-            SeismicMonitorService.stopRequests.collect {
-                stopStreaming()
-            }
         }
 
         startRenderLoop()
@@ -186,7 +170,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         streamJob = null
         currentPps = 0f
         recentPacketRateCounter.set(0L)
-        SeismicMonitorService.stop(getApplication())
         _uiState.update {
             val stopMsg = if (it.streams.isEmpty()) {
                 "Belum ada stream aktif"
@@ -201,37 +184,15 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun refreshNotificationIfStreaming() {
-        val state = _uiState.value
-        if (state.isStreaming && state.foregroundEnabled && state.notificationEnabled) {
-            SeismicMonitorService.start(
-                getApplication(),
-                state.streams.size,
-                state.statusMessage
-            )
-        }
-    }
-
     fun startStreaming() {
         streamJob?.cancel()
         val state = _uiState.value
-        if (!state.backgroundEnabled) {
-            SeismicMonitorService.stop(getApplication())
-            _uiState.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.DISCONNECTED,
-                    statusMessage = "Background dinonaktifkan di pengaturan"
-                )
-            }
-            return
-        }
 
         val host = state.serverHost.trim()
         val port = state.serverPort
         val streams = state.streams
 
         if (host.isBlank() || port == null || port !in 1..65535) {
-            SeismicMonitorService.stop(getApplication())
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.DISCONNECTED,
@@ -242,7 +203,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         if (streams.isEmpty()) {
-            SeismicMonitorService.stop(getApplication())
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.DISCONNECTED,
@@ -257,13 +217,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 connectionStatus = ConnectionStatus.CONNECTING,
                 statusMessage = initialStatus
-            )
-        }
-        if (state.foregroundEnabled && state.notificationEnabled) {
-            SeismicMonitorService.start(
-                getApplication(),
-                streams.size,
-                initialStatus
             )
         }
 
@@ -283,13 +236,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                             statusMessage = msg
                         )
                     }
-                    if (_uiState.value.foregroundEnabled && _uiState.value.notificationEnabled) {
-                        SeismicMonitorService.update(
-                            getApplication(),
-                            streams.size,
-                            msg
-                        )
-                    }
                 },
                 onConnected = { info ->
                     val rejectedNote = if (info.rejectedStations.isNotEmpty()) {
@@ -303,13 +249,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                             statusMessage = liveMsg
                         )
                     }
-                    if (_uiState.value.foregroundEnabled && _uiState.value.notificationEnabled) {
-                        SeismicMonitorService.update(
-                            getApplication(),
-                            info.acceptedStreams,
-                            liveMsg
-                        )
-                    }
                 },
                 onPacket = { packet ->
                     handleIncomingPacket(packet)
@@ -320,13 +259,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                         it.copy(
                             connectionStatus = ConnectionStatus.RECONNECTING,
                             statusMessage = reconnectMsg
-                        )
-                    }
-                    if (_uiState.value.foregroundEnabled && _uiState.value.notificationEnabled) {
-                        SeismicMonitorService.update(
-                            getApplication(),
-                            streams.size,
-                            reconnectMsg
                         )
                     }
                 }
@@ -425,51 +357,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(NonCancellable) { prefsRepo.saveDarkTheme(next) }
     }
 
-    fun openSettingsSheet(open: Boolean) {
-        _uiState.update { it.copy(showSettingsSheet = open) }
-    }
 
-    fun updateBackgroundSettings(
-        bg: Boolean,
-        fg: Boolean,
-        notif: Boolean,
-        battery: Boolean
-    ) {
-        val wasStreaming = _uiState.value.isStreaming
-        _uiState.update {
-            it.copy(
-                backgroundEnabled = bg,
-                foregroundEnabled = fg,
-                notificationEnabled = notif,
-                batteryOptimizationAllowed = battery
-            )
-        }
-        viewModelScope.launch(NonCancellable) {
-            prefsRepo.saveBackgroundConfig(bg, fg, notif, battery)
-        }
-        if (!bg) {
-            streamJob?.cancel()
-            streamJob = null
-            SeismicMonitorService.stop(getApplication())
-            _uiState.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.DISCONNECTED,
-                    packetsPerSec = 0f,
-                    statusMessage = "Background dinonaktifkan"
-                )
-            }
-        } else if (wasStreaming) {
-            if (!fg || !notif) {
-                SeismicMonitorService.stop(getApplication())
-            } else {
-                SeismicMonitorService.start(
-                    getApplication(),
-                    _uiState.value.streams.size,
-                    _uiState.value.statusMessage
-                )
-            }
-        }
-    }
 
     fun setFilterPreset(preset: FilterPreset) {
         _uiState.update { it.copy(filterPreset = preset) }
@@ -712,6 +600,5 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         super.onCleared()
         streamJob?.cancel()
-        SeismicMonitorService.stop(getApplication())
     }
 }

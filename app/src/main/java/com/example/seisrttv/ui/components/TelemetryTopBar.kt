@@ -33,12 +33,9 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,10 +59,8 @@ fun TelemetryTopBar(
     uiState: ScrttvUiState,
     onToggleLive: () -> Unit,
     onToggleStreaming: () -> Unit,
-    onReconnect: () -> Unit,
     onOpenServerConfig: () -> Unit,
     onToggleTheme: () -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
@@ -132,26 +127,6 @@ fun TelemetryTopBar(
                             color = palette.textPrimary,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        val endpointText = if (uiState.serverHost.isNotBlank() && uiState.serverPort != null) {
-                            "${uiState.serverHost}:${uiState.serverPort}"
-                        } else {
-                            "Offline"
-                        }
-                        Surface(
-                            color = palette.surfaceElevated,
-                            shape = RoundedCornerShape(4.dp),
-                            modifier = Modifier.border(1.dp, palette.border, RoundedCornerShape(4.dp))
-                        ) {
-                            Text(
-                                text = endpointText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.serverHost.isNotBlank()) palette.cyan else palette.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                     }
                     Text(
                         text = uiState.statusMessage,
@@ -185,19 +160,6 @@ fun TelemetryTopBar(
                     )
                 }
                 IconButton(
-                    onClick = onReconnect,
-                    enabled = hasStations,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("reconnect_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = "Hubungkan ulang SeedLink",
-                        tint = if (hasStations) palette.textSecondary else palette.textMuted.copy(alpha = 0.35f)
-                    )
-                }
-                IconButton(
                     onClick = onOpenServerConfig,
                     modifier = Modifier
                         .size(44.dp)
@@ -219,18 +181,6 @@ fun TelemetryTopBar(
                         imageVector = if (uiState.isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                         contentDescription = if (uiState.isDarkTheme) "Ganti ke Tema Terang" else "Ganti ke Tema Gelap",
                         tint = palette.amber
-                    )
-                }
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Pengaturan Latar Belakang & Baterai",
-                        tint = palette.textSecondary
                     )
                 }
             }

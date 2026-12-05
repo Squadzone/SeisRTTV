@@ -1,11 +1,6 @@
 package com.example.seisrttv.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -48,15 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.seisrttv.ui.components.BackgroundSettingsSheet
 import com.example.seisrttv.ui.components.OperatorControlDock
 import com.example.seisrttv.ui.components.ServerConfigSheet
 import com.example.seisrttv.ui.components.TelemetryTopBar
@@ -73,31 +65,11 @@ fun ScrttvScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = MaterialTheme.observatoryPalette
-    val context = LocalContext.current
 
-    val notifPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            viewModel.refreshNotificationIfStreaming()
-        }
-    }
-
-    val requestNotifPermissionIfNeeded = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            uiState.foregroundEnabled &&
-            uiState.notificationEnabled &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    BackHandler(enabled = uiState.selectedTraceKey != null || uiState.showServerSheet || uiState.showSettingsSheet) {
+    BackHandler(enabled = uiState.selectedTraceKey != null || uiState.showServerSheet) {
         when {
             uiState.selectedTraceKey != null -> viewModel.selectTraceForDetail(null)
             uiState.showServerSheet -> viewModel.openServerSheet(false)
-            uiState.showSettingsSheet -> viewModel.openSettingsSheet(false)
         }
     }
 
@@ -109,19 +81,9 @@ fun ScrttvScreen(
         TelemetryTopBar(
             uiState = uiState,
             onToggleLive = viewModel::toggleLiveFollow,
-            onToggleStreaming = {
-                if (!uiState.isStreaming) {
-                    requestNotifPermissionIfNeeded()
-                }
-                viewModel.toggleStreaming()
-            },
-            onReconnect = {
-                requestNotifPermissionIfNeeded()
-                viewModel.onRefreshOrReconnectClicked()
-            },
+            onToggleStreaming = viewModel::toggleStreaming,
             onOpenServerConfig = { viewModel.openServerSheet(true) },
-            onToggleTheme = viewModel::toggleTheme,
-            onOpenSettings = { viewModel.openSettingsSheet(true) }
+            onToggleTheme = viewModel::toggleTheme
         )
 
         BoxWithConstraints(
@@ -361,27 +323,10 @@ fun ScrttvScreen(
             onClearStreams = viewModel::clearAllStreams,
             onConsumeImportedStreams = viewModel::consumeImportedStreams,
             onApplyConfig = { h, p, s, startAfter ->
-                if (startAfter) {
-                    requestNotifPermissionIfNeeded()
-                }
                 viewModel.applyServerConfig(h, p, s, startAfter)
             },
             onStopStreaming = viewModel::stopStreaming,
             onDismiss = { viewModel.openServerSheet(false) }
-        )
-    }
-
-    if (uiState.showSettingsSheet) {
-        BackgroundSettingsSheet(
-            backgroundEnabled = uiState.backgroundEnabled,
-            foregroundEnabled = uiState.foregroundEnabled,
-            notificationEnabled = uiState.notificationEnabled,
-            batteryOptimizationAllowed = uiState.batteryOptimizationAllowed,
-            onBackgroundChanged = { bg -> viewModel.updateBackgroundSettings(bg, uiState.foregroundEnabled, uiState.notificationEnabled, uiState.batteryOptimizationAllowed) },
-            onForegroundChanged = { fg -> viewModel.updateBackgroundSettings(uiState.backgroundEnabled, fg, uiState.notificationEnabled, uiState.batteryOptimizationAllowed) },
-            onNotificationChanged = { notif -> viewModel.updateBackgroundSettings(uiState.backgroundEnabled, uiState.foregroundEnabled, notif, uiState.batteryOptimizationAllowed) },
-            onBatteryOptimizationChanged = { bat -> viewModel.updateBackgroundSettings(uiState.backgroundEnabled, uiState.foregroundEnabled, uiState.notificationEnabled, bat) },
-            onDismiss = { viewModel.openSettingsSheet(false) }
         )
     }
 }
