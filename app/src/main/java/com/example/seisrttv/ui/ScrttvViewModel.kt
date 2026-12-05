@@ -35,13 +35,6 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-data class CatalogUiState(
-    val isLoading: Boolean = false,
-    val stations: List<StationCatalogEntry> = emptyList(),
-    val error: String? = null,
-    val loadedForHost: String? = null
-)
-
 data class InventoryImportUiState(
     val isImporting: Boolean = false,
     val importedStreams: List<StreamKey> = emptyList(),
@@ -77,7 +70,6 @@ data class ScrttvUiState(
     val foregroundEnabled: Boolean = true,
     val notificationEnabled: Boolean = true,
     val batteryOptimizationAllowed: Boolean = false,
-    val catalogState: CatalogUiState = CatalogUiState(),
     val inventoryImportState: InventoryImportUiState = InventoryImportUiState()
 ) {
     val isStreaming: Boolean
@@ -690,73 +682,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
-        }
-    }
-
-    fun loadStationCatalog(host: String, portText: String) {
-        val cleanHost = host.trim()
-        val parsedPort = portText.trim().toIntOrNull()
-        if (cleanHost.isBlank()) {
-            _uiState.update {
-                it.copy(
-                    catalogState = it.catalogState.copy(
-                        isLoading = false,
-                        error = "Masukkan IP/Host SeedLink terlebih dahulu"
-                    )
-                )
-            }
-            return
-        }
-        if (parsedPort == null || parsedPort !in 1..65535) {
-            _uiState.update {
-                it.copy(
-                    catalogState = it.catalogState.copy(
-                        isLoading = false,
-                        error = "Masukkan Port SeedLink yang valid (1–65535)"
-                    )
-                )
-            }
-            return
-        }
-
-        _uiState.update {
-            it.copy(
-                catalogState = CatalogUiState(
-                    isLoading = true,
-                    stations = emptyList(),
-                    error = null,
-                    loadedForHost = "$cleanHost:$parsedPort"
-                )
-            )
-        }
-        viewModelScope.launch {
-            val result = seedLinkClient.fetchStationCatalog(cleanHost, parsedPort)
-            result.fold(
-                onSuccess = { list ->
-                    _uiState.update {
-                        it.copy(
-                            catalogState = CatalogUiState(
-                                isLoading = false,
-                                stations = list,
-                                error = if (list.isEmpty()) "Server tidak mengembalikan daftar stasiun" else null,
-                                loadedForHost = "$cleanHost:$parsedPort"
-                            )
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            catalogState = CatalogUiState(
-                                isLoading = false,
-                                stations = emptyList(),
-                                error = err.message ?: "Gagal memuat INFO STREAMS",
-                                loadedForHost = "$cleanHost:$parsedPort"
-                            )
-                        )
-                    }
-                }
-            )
         }
     }
 

@@ -9,19 +9,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -207,7 +207,6 @@ fun TelemetryTopBar(
                         tint = palette.cyan
                     )
                 }
-                // Dark/Light theme toggle (placed right before settings button)
                 IconButton(
                     onClick = onToggleTheme,
                     modifier = Modifier
@@ -220,7 +219,6 @@ fun TelemetryTopBar(
                         tint = palette.amber
                     )
                 }
-                // Settings button
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
@@ -243,11 +241,11 @@ fun TelemetryTopBar(
             else -> palette.coral
         }
 
+        // Row 1: Tombol Mulai/Stop Streaming + Jam UTC di sampingnya
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp)
-                .horizontalScroll(rememberScrollState()),
+                .padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -277,77 +275,118 @@ fun TelemetryTopBar(
                     text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
                     style = MaterialTheme.typography.labelMedium,
                     color = toggleContent,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
 
-            TelemetryPill(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(palette.surfaceElevated)
+                    .border(1.dp, palette.border, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("utc_clock_pill")
+            ) {
+                Text(
+                    text = "UTC",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    fontSize = 9.sp
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = UtcTimeFormatter.formatHms(uiState.currentUtcMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.cyan,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Row 2: Grid Telemetri 4 Kolom Tanpa Scroll (Latensi, Decode, Rate, Stream)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .height(IntrinsicSize.Min)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.surfaceElevated)
+                .border(1.dp, palette.border, RoundedCornerShape(8.dp)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TelemetryMetricCell(
                 label = "LATENSI",
                 value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
-                valueColor = latencyColor
+                valueColor = latencyColor,
+                modifier = Modifier.weight(1f)
             )
-            TelemetryPill(
+            TelemetryDivider(color = palette.border)
+            TelemetryMetricCell(
                 label = "DECODE",
                 value = "${uiState.avgDecodeMicros}µs",
-                valueColor = palette.cyan
+                valueColor = palette.cyan,
+                modifier = Modifier.weight(1f)
             )
-            TelemetryPill(
+            TelemetryDivider(color = palette.border)
+            TelemetryMetricCell(
                 label = "RATE",
-                value = String.format(Locale.US, "%.1f pkt/s", uiState.packetsPerSec),
-                valueColor = palette.textPrimary
+                value = String.format(Locale.US, "%.1f/s", uiState.packetsPerSec),
+                valueColor = palette.textPrimary,
+                modifier = Modifier.weight(1f)
             )
-            TelemetryPill(
-                label = "UTC",
-                value = UtcTimeFormatter.formatHms(uiState.currentUtcMs),
-                valueColor = palette.cyan
-            )
-            TelemetryPill(
+            TelemetryDivider(color = palette.border)
+            TelemetryMetricCell(
                 label = "STREAM",
                 value = "${uiState.streams.size}",
-                valueColor = palette.textPrimary
-            )
-            TelemetryPill(
-                label = "MODE",
-                value = if (uiState.backgroundEnabled) "BG AKTIF" else "BG MATI",
-                valueColor = if (uiState.backgroundEnabled) palette.emerald else palette.amber
+                valueColor = palette.emerald,
+                modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
 @Composable
-private fun TelemetryPill(
+private fun TelemetryDivider(color: Color) {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .padding(vertical = 6.dp)
+            .background(color)
+    )
+}
+
+@Composable
+private fun TelemetryMetricCell(
     label: String,
     value: String,
     valueColor: Color,
-    onClick: (() -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
-    val clickableMod = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
-    } else Modifier
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(palette.surfaceElevated)
-            .border(1.dp, palette.border, RoundedCornerShape(6.dp))
-            .then(clickableMod)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = palette.textMuted,
-            fontSize = 9.sp
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
             color = valueColor,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
