@@ -199,4 +199,46 @@ class Sc3mlAndCatalogParserTest {
         assertEquals("IA.MLKI.00.SHZ", mlki?.id)
         assertEquals("00SHZ", mlki?.seedLinkSelector)
     }
+
+    @Test
+    fun mergeWithMaxLimit_capsAt40AndWarnsWhenImportingOverLimitOrAlreadyFull() {
+        val incoming45 = (1..45).map { idx ->
+            com.example.seisrttv.data.model.StreamKey("IA", "ST${idx.toString().padStart(2, '0')}", "00", "SHZ")
+        }
+
+        // Case 1: Empty active list, XML contains 45 (> 40)
+        val firstImport = com.example.seisrttv.data.model.StreamKey.mergeWithMaxLimit(
+            existing = emptyList(),
+            incoming = incoming45
+        )
+        assertEquals(40, firstImport.mergedStreams.size)
+        assertEquals(40, firstImport.addedStreams.size)
+        assertEquals(5, firstImport.skippedCount)
+        assertTrue(firstImport.warningMessage?.contains("40") == true)
+
+        // Case 2: Already 40 active stations, user tries to add 1 more
+        val extra = listOf(com.example.seisrttv.data.model.StreamKey("IA", "NEW1", "00", "SHZ"))
+        val whenFull = com.example.seisrttv.data.model.StreamKey.mergeWithMaxLimit(
+            existing = firstImport.mergedStreams,
+            incoming = extra
+        )
+        assertEquals(40, whenFull.mergedStreams.size)
+        assertEquals(0, whenFull.addedStreams.size)
+        assertEquals(1, whenFull.skippedCount)
+        assertTrue(whenFull.warningMessage?.contains("Hapus") == true)
+
+        // Case 3: 38 active stations, user imports 5 more -> only 2 accepted, 3 skipped, warning shown
+        val partialExisting = firstImport.mergedStreams.take(38)
+        val fiveMore = (41..45).map { idx ->
+            com.example.seisrttv.data.model.StreamKey("IA", "ST$idx", "00", "SHZ")
+        }
+        val partialResult = com.example.seisrttv.data.model.StreamKey.mergeWithMaxLimit(
+            existing = partialExisting,
+            incoming = fiveMore
+        )
+        assertEquals(40, partialResult.mergedStreams.size)
+        assertEquals(2, partialResult.addedStreams.size)
+        assertEquals(3, partialResult.skippedCount)
+        assertTrue(partialResult.warningMessage?.contains("Hapus", ignoreCase = true) == true)
+    }
 }

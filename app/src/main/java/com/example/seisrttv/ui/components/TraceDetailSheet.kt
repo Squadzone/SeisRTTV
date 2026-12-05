@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.seisrttv.data.dsp.TraceRenderState
 import com.example.seisrttv.data.model.FilterPreset
@@ -251,32 +253,42 @@ fun TraceDetailContent(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            DetailMetricCard(
-                label = "SAMPLE RATE",
-                value = if (trace.sampleRateHz > 0) "${trace.sampleRateHz} Hz" else "--",
-                modifier = Modifier.weight(1f)
-            )
-            DetailMetricCard(
-                label = "LATENSI",
-                value = UtcTimeFormatter.formatLatency(trace.feedLatencyMs),
-                valueColor = if (trace.feedLatencyMs in 0..3500) palette.emerald else palette.amber,
-                modifier = Modifier.weight(1f)
-            )
-            DetailMetricCard(
-                label = "STA/LTA",
-                value = String.format(Locale.US, "%.2fx", trace.staLtaRatio),
-                valueColor = if (trace.isTriggered) palette.coral else palette.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            DetailMetricCard(
-                label = "PAKET",
-                value = "${trace.packetCount}",
-                modifier = Modifier.weight(1f)
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val srText = if (trace.sampleRateHz > 0) "${trace.sampleRateHz} Hz" else "--"
+            val latText = UtcTimeFormatter.formatLatency(trace.feedLatencyMs)
+            val latColor = if (trace.feedLatencyMs in 0..3500) palette.emerald else palette.amber
+            val staLtaText = String.format(Locale.US, "%.2fx", trace.staLtaRatio)
+            val staLtaColor = if (trace.isTriggered) palette.coral else palette.textPrimary
+            val pktText = "${trace.packetCount}"
+
+            if (maxWidth < 380.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DetailMetricCard(label = "SAMPLE RATE", value = srText, modifier = Modifier.weight(1f))
+                        DetailMetricCard(label = "LATENSI", value = latText, valueColor = latColor, modifier = Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DetailMetricCard(label = "STA/LTA", value = staLtaText, valueColor = staLtaColor, modifier = Modifier.weight(1f))
+                        DetailMetricCard(label = "PAKET", value = pktText, modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DetailMetricCard(label = "SAMPLE RATE", value = srText, modifier = Modifier.weight(1f))
+                    DetailMetricCard(label = "LATENSI", value = latText, valueColor = latColor, modifier = Modifier.weight(1f))
+                    DetailMetricCard(label = "STA/LTA", value = staLtaText, valueColor = staLtaColor, modifier = Modifier.weight(1f))
+                    DetailMetricCard(label = "PAKET", value = pktText, modifier = Modifier.weight(1f))
+                }
+            }
         }
 
         if (canRemoveStream) {
@@ -318,14 +330,18 @@ private fun DetailMetricCard(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = palette.textMuted
+            color = palette.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
             color = valueColor ?: palette.textPrimary,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

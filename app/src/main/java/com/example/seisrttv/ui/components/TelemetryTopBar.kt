@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -241,109 +243,229 @@ fun TelemetryTopBar(
             else -> palette.coral
         }
 
-        // Row 1: Tombol Mulai/Stop Streaming + Jam UTC di sampingnya
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(top = 6.dp)
         ) {
+            val isTabletBar = maxWidth >= 640.dp
             val isStreaming = uiState.isStreaming
             val toggleBg = if (isStreaming) palette.coral.copy(alpha = 0.16f) else palette.emerald.copy(alpha = 0.16f)
             val toggleBorder = if (isStreaming) palette.coral else palette.emerald
             val toggleContent = if (isStreaming) palette.coral else palette.emerald
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(toggleBg)
-                    .border(1.dp, toggleBorder, RoundedCornerShape(6.dp))
-                    .clickable(onClick = onToggleStreaming)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                    .testTag("stream_toggle_button")
-            ) {
-                Icon(
-                    imageVector = if (isStreaming) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                    contentDescription = if (isStreaming) "Hentikan Streaming Real-Time" else "Mulai Streaming Real-Time",
-                    tint = toggleContent,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = toggleContent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
+            if (isTabletBar) {
+                // Tablet / layar lebar: 1 baris HUD menyatu (Start/Stop + UTC + 4 metrik)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .widthIn(min = 148.dp, max = 188.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(toggleBg)
+                            .border(1.dp, toggleBorder, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onToggleStreaming)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("stream_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isStreaming) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                            contentDescription = if (isStreaming) "Hentikan Streaming Real-Time" else "Mulai Streaming Real-Time",
+                            tint = toggleContent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = toggleContent,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(palette.surfaceElevated)
-                    .border(1.dp, palette.border, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                    .testTag("utc_clock_pill")
-            ) {
-                Text(
-                    text = "UTC",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textMuted,
-                    fontSize = 9.sp
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = UtcTimeFormatter.formatHms(uiState.currentUtcMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.cyan,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .widthIn(min = 128.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("utc_clock_pill")
+                    ) {
+                        Text(
+                            text = "UTC",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = UtcTimeFormatter.formatHms(uiState.currentUtcMs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.cyan,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
 
-        // Row 2: Grid Telemetri 4 Kolom Tanpa Scroll (Latensi, Decode, Rate, Stream)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp)
-                .height(IntrinsicSize.Min)
-                .clip(RoundedCornerShape(8.dp))
-                .background(palette.surfaceElevated)
-                .border(1.dp, palette.border, RoundedCornerShape(8.dp)),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TelemetryMetricCell(
-                label = "LATENSI",
-                value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
-                valueColor = latencyColor,
-                modifier = Modifier.weight(1f)
-            )
-            TelemetryDivider(color = palette.border)
-            TelemetryMetricCell(
-                label = "DECODE",
-                value = "${uiState.avgDecodeMicros}µs",
-                valueColor = palette.cyan,
-                modifier = Modifier.weight(1f)
-            )
-            TelemetryDivider(color = palette.border)
-            TelemetryMetricCell(
-                label = "RATE",
-                value = String.format(Locale.US, "%.1f/s", uiState.packetsPerSec),
-                valueColor = palette.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            TelemetryDivider(color = palette.border)
-            TelemetryMetricCell(
-                label = "STREAM",
-                value = "${uiState.streams.size}",
-                valueColor = palette.emerald,
-                modifier = Modifier.weight(1f)
-            )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TelemetryMetricCell(
+                            label = "LATENSI",
+                            value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
+                            valueColor = latencyColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryDivider(color = palette.border)
+                        TelemetryMetricCell(
+                            label = "DECODE",
+                            value = "${uiState.avgDecodeMicros}µs",
+                            valueColor = palette.cyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryDivider(color = palette.border)
+                        TelemetryMetricCell(
+                            label = "RATE",
+                            value = String.format(Locale.US, "%.1f/s", uiState.packetsPerSec),
+                            valueColor = palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryDivider(color = palette.border)
+                        TelemetryMetricCell(
+                            label = "STREAM",
+                            value = "${uiState.streams.size}",
+                            valueColor = palette.emerald,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            } else {
+                // Ponsel: 2 baris simetris (Start/Stop + UTC 50/50, diikuti grid 4 kolom)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(toggleBg)
+                                .border(1.dp, toggleBorder, RoundedCornerShape(6.dp))
+                                .clickable(onClick = onToggleStreaming)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("stream_toggle_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isStreaming) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                contentDescription = if (isStreaming) "Hentikan Streaming Real-Time" else "Mulai Streaming Real-Time",
+                                tint = toggleContent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = toggleContent,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(palette.surfaceElevated)
+                                .border(1.dp, palette.border, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("utc_clock_pill")
+                        ) {
+                            Text(
+                                text = "UTC",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = UtcTimeFormatter.formatHms(uiState.currentUtcMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.cyan,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .height(IntrinsicSize.Min)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TelemetryMetricCell(
+                            label = "LATENSI",
+                            value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
+                            valueColor = latencyColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryDivider(color = palette.border)
+                        TelemetryMetricCell(
+                            label = "DECODE",
+                            value = "${uiState.avgDecodeMicros}µs",
+                            valueColor = palette.cyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryDivider(color = palette.border)
+                        TelemetryMetricCell(
+                            label = "RATE",
+                            value = String.format(Locale.US, "%.1f/s", uiState.packetsPerSec),
+                            valueColor = palette.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TelemetryDivider(color = palette.border)
+                        TelemetryMetricCell(
+                            label = "STREAM",
+                            value = "${uiState.streams.size}",
+                            valueColor = palette.emerald,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
     }
 }

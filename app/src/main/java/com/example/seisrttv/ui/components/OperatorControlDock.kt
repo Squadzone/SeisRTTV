@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -53,51 +54,58 @@ fun OperatorControlDock(
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(palette.surface)
             .border(0.5.dp, palette.border)
-            .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.Center
     ) {
-        DockDropdownSelector(
-            label = "RENTANG",
-            selectedText = selectedWindow.label,
-            accentColor = palette.cyan,
-            items = TimeWindowOption.entries,
-            itemLabel = { it.label },
-            selectedItem = selectedWindow,
-            onSelect = onSelectWindow,
-            testTag = "dropdown_rentang",
-            modifier = Modifier.weight(0.9f)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 720.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DockDropdownSelector(
+                label = "RENTANG",
+                selectedText = selectedWindow.label,
+                accentColor = palette.cyan,
+                items = TimeWindowOption.entries,
+                itemLabel = { it.label },
+                selectedItem = selectedWindow,
+                onSelect = onSelectWindow,
+                testTag = "dropdown_rentang",
+                modifier = Modifier.weight(0.9f)
+            )
 
-        DockDropdownSelector(
-            label = "GAIN",
-            selectedText = selectedGain.label,
-            accentColor = palette.emerald,
-            items = GainMode.entries,
-            itemLabel = { it.label },
-            selectedItem = selectedGain,
-            onSelect = onSelectGain,
-            testTag = "dropdown_gain",
-            modifier = Modifier.weight(0.9f)
-        )
+            DockDropdownSelector(
+                label = "GAIN",
+                selectedText = selectedGain.label,
+                accentColor = palette.emerald,
+                items = GainMode.entries,
+                itemLabel = { it.label },
+                selectedItem = selectedGain,
+                onSelect = onSelectGain,
+                testTag = "dropdown_gain",
+                modifier = Modifier.weight(0.9f)
+            )
 
-        DockDropdownSelector(
-            label = "FILTER",
-            selectedText = selectedFilter.shortCode,
-            accentColor = palette.cyan,
-            items = FilterPreset.entries,
-            itemLabel = { it.label },
-            selectedItem = selectedFilter,
-            onSelect = onSelectFilter,
-            testTag = "dropdown_filter",
-            modifier = Modifier.weight(1.3f)
-        )
+            DockDropdownSelector(
+                label = "FILTER",
+                selectedText = selectedFilter.shortCode,
+                accentColor = palette.cyan,
+                items = FilterPreset.entries,
+                itemLabel = { it.label },
+                selectedItem = selectedFilter,
+                onSelect = onSelectFilter,
+                testTag = "dropdown_filter",
+                modifier = Modifier.weight(1.3f)
+            )
+        }
     }
 }
 

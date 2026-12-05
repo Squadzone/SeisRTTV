@@ -92,6 +92,7 @@ fun ServerConfigSheet(
     LaunchedEffect(inventoryImportState.importBatchId, inventoryImportState.importedStreams) {
         if (inventoryImportState.importedStreams.isNotEmpty()) {
             for (stream in inventoryImportState.importedStreams) {
+                if (draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS) break
                 if (draftStreams.none { it.id == stream.id }) {
                     draftStreams.add(stream)
                 }
@@ -115,14 +116,18 @@ fun ServerConfigSheet(
         containerColor = palette.surface,
         contentColor = palette.textPrimary
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 680.dp)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp)
+            ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -185,22 +190,26 @@ fun ServerConfigSheet(
                     }
                 }
 
-                // Active Streams (immediate deletion persistence + bounded height)
+                // Active Streams (max 40, immediate deletion persistence + bounded height)
                 item {
+                    val atMaxLimit = draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Stream Aktif (${draftStreams.size})",
+                            text = "Stream Aktif (${draftStreams.size}/${StreamKey.MAX_ACTIVE_STREAMS})",
                             style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary
+                            color = if (atMaxLimit) palette.amber else palette.textSecondary,
+                            fontWeight = if (atMaxLimit) FontWeight.Bold else FontWeight.Medium
                         )
                         if (draftStreams.isNotEmpty()) {
                             TextButton(
                                 onClick = {
                                     draftStreams.clear()
+                                    manualError = null
+                                    applyError = null
                                     onClearStreams()
                                 },
                                 modifier = Modifier.testTag("clear_draft_streams_button")
@@ -211,7 +220,7 @@ fun ServerConfigSheet(
                     }
                     if (draftStreams.isEmpty()) {
                         Text(
-                            text = "Belum ada stream dipilih. Impor file stasiun XML (otomatis pilih SHZ/00.SHZ) atau tambah manual.",
+                            text = "Belum ada stream dipilih. Impor file stasiun XML (maks. ${StreamKey.MAX_ACTIVE_STREAMS}, otomatis pilih SHZ/00.SHZ) atau tambah manual.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textMuted
                         )
@@ -231,6 +240,8 @@ fun ServerConfigSheet(
                                         selected = true,
                                         onClick = {
                                             draftStreams.removeAll { it.id == stream.id }
+                                            manualError = null
+                                            applyError = null
                                             onRemoveStream(stream)
                                         },
                                         label = {
@@ -277,14 +288,22 @@ fun ServerConfigSheet(
                         OutlinedButton(
                             onClick = {
                                 val parsed = StreamKey.parse(manualStreamInput)
-                                if (parsed == null || parsed.network.isBlank() || parsed.station.isBlank() || parsed.channel.isBlank()) {
-                                    manualError = "Format harus NET.STA.LOC.CHA atau NET.STA.CHA"
-                                } else {
-                                    if (draftStreams.none { it.id == parsed.id }) {
-                                        draftStreams.add(parsed)
+                                when {
+                                    parsed == null || parsed.network.isBlank() || parsed.station.isBlank() || parsed.channel.isBlank() -> {
+                                        manualError = "Format harus NET.STA.LOC.CHA atau NET.STA.CHA"
                                     }
-                                    manualStreamInput = ""
-                                    applyError = null
+                                    draftStreams.any { it.id == parsed.id } -> {
+                                        manualError = "Stream ${parsed.shortLabel} sudah ada di Stream Aktif"
+                                    }
+                                    draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS -> {
+                                        manualError = "Batas maksimum ${StreamKey.MAX_ACTIVE_STREAMS} stasiun/stream aktif sudah tercapai. Hapus stasiun yang sudah ada lebih dahulu."
+                                    }
+                                    else -> {
+                                        draftStreams.add(parsed)
+                                        manualStreamInput = ""
+                                        manualError = null
+                                        applyError = null
+                                    }
                                 }
                             },
                             modifier = Modifier
@@ -304,11 +323,16 @@ fun ServerConfigSheet(
                     }
                 }
 
-                // Multi-file SC3ML/Inventory XML Import (sole catalog source)
+                // Multi-file SC3ML/Inventory XML Import (sole catalog source, capped at 40)
                 item {
                     OutlinedButton(
                         onClick = {
-                            multiXmlLauncher.launch(arrayOf("text/xml", "application/xml", "*/*"))
+                            if (draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS) {
+                                applyError = "Batas maksimum ${StreamKey.MAX_ACTIVE_STREAMS} stasiun/stream aktif sudah tercapai. Hapus stasiun yang sudah ada lebih dahulu sebelum mengimpor lagi."
+                            } else {
+                                applyError = null
+                                multiXmlLauncher.launch(arrayOf("text/xml", "application/xml", "*/*"))
+                            }
                         },
                         enabled = !inventoryImportState.isImporting,
                         modifier = Modifier
@@ -332,7 +356,7 @@ fun ServerConfigSheet(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Import File Stasiun XML",
+                            text = "Import File Stasiun XML (Maks. ${StreamKey.MAX_ACTIVE_STREAMS})",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -380,6 +404,9 @@ fun ServerConfigSheet(
                     }
                     draftStreams.isEmpty() -> {
                         applyError = "Pilih minimal 1 stream stasiun"
+                    }
+                    draftStreams.size > StreamKey.MAX_ACTIVE_STREAMS -> {
+                        applyError = "Maksimum ${StreamKey.MAX_ACTIVE_STREAMS} stream aktif. Hapus stasiun berlebih lebih dahulu."
                     }
                     else -> {
                         applyError = null
@@ -455,6 +482,7 @@ fun ServerConfigSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            }
         }
     }
 }

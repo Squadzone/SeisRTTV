@@ -144,7 +144,8 @@ fun ScrttvScreen(
             val availableTraceAreaHeight = (maxHeight - 26.dp).coerceAtLeast(140.dp)
             val traceCount = uiState.traces.size.coerceAtLeast(1)
             val minRowHeight = if (maxHeight < 460.dp) 54.dp else 64.dp
-            val dynamicRowHeight = (availableTraceAreaHeight / traceCount).coerceIn(minRowHeight, 128.dp)
+            val maxRowHeight = if (maxHeight >= 720.dp) 152.dp else 128.dp
+            val dynamicRowHeight = (availableTraceAreaHeight / traceCount).coerceIn(minRowHeight, maxRowHeight)
 
             val density = LocalDensity.current
             val tracePaneWidth = if (showSidePane) maxWidth * 0.62f else maxWidth

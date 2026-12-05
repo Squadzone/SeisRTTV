@@ -102,8 +102,9 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             val saved = prefsRepo.settingsFlow.first()
-            val readyMessage = if (saved.serverHost.isNotBlank() && saved.serverPort != null && saved.streams.isNotEmpty()) {
-                "Siap (${saved.streams.size} stream) • Tekan Mulai Streaming"
+            val cappedStreams = saved.streams.distinctBy { it.id }.take(StreamKey.MAX_ACTIVE_STREAMS)
+            val readyMessage = if (saved.serverHost.isNotBlank() && saved.serverPort != null && cappedStreams.isNotEmpty()) {
+                "Siap (${cappedStreams.size} stream) • Tekan Mulai Streaming"
             } else {
                 "Belum terhubung • Konfigurasi IP/Port & Stream"
             }
@@ -111,7 +112,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     serverHost = saved.serverHost,
                     serverPort = saved.serverPort,
-                    streams = saved.streams,
+                    streams = cappedStreams,
                     filterPreset = saved.filterPreset,
                     gainMode = saved.gainMode,
                     timeWindow = saved.timeWindow,
@@ -124,7 +125,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                     statusMessage = readyMessage
                 )
             }
-            rebuildBuffers(saved.streams, saved.filterPreset)
+            rebuildBuffers(cappedStreams, saved.filterPreset)
             renderSignal.trySend(Unit)
         }
 
@@ -534,7 +535,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun applyServerConfig(host: String, port: Int?, streams: List<StreamKey>, startAfterApply: Boolean = true) {
         val cleanHost = host.trim()
-        val cleanStreams = streams.distinctBy { it.id }
+        val cleanStreams = streams.distinctBy { it.id }.take(StreamKey.MAX_ACTIVE_STREAMS)
 
         buffers.clear()
         packetCounter.set(0L)
@@ -571,7 +572,8 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             current.copy(
                 streams = remaining,
                 traces = current.traces.filterNot { it.streamKey.id == streamKey.id },
-                selectedTraceKey = if (current.selectedTraceKey?.id == streamKey.id) null else current.selectedTraceKey
+                selectedTraceKey = if (current.selectedTraceKey?.id == streamKey.id) null else current.selectedTraceKey,
+                inventoryImportState = current.inventoryImportState.copy(error = null)
             )
         }
         persistCurrentServerAndStreamsAsync()
@@ -597,7 +599,8 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 streams = emptyList(),
                 traces = emptyList(),
-                selectedTraceKey = null
+                selectedTraceKey = null,
+                inventoryImportState = InventoryImportUiState()
             )
         }
         persistCurrentServerAndStreamsAsync()
@@ -655,23 +658,44 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                 .distinctBy { it.id }
 
             if (newXmlStreams.isNotEmpty()) {
-                val mergedStreams = (_uiState.value.streams + newXmlStreams).distinctBy { it.id }
-                rebuildBuffers(mergedStreams, _uiState.value.filterPreset)
+                val mergeResult = StreamKey.mergeWithMaxLimit(
+                    existing = _uiState.value.streams,
+                    incoming = newXmlStreams,
+                    maxLimit = StreamKey.MAX_ACTIVE_STREAMS
+                )
                 val warnNote = if (failedFiles > 0) " ($failedFiles file kosong/bukan inventori)" else ""
-                _uiState.update { state ->
-                    state.copy(
-                        streams = mergedStreams,
-                        inventoryImportState = InventoryImportUiState(
-                            isImporting = false,
-                            importedStreams = newXmlStreams,
-                            importBatchId = state.inventoryImportState.importBatchId + 1L,
-                            statusMessage = "${newXmlStreams.size} stream XML (${newXmlStreams.joinToString(", ") { it.shortLabel }.take(60)}) ditambahkan$warnNote",
-                            error = null
+
+                if (mergeResult.addedStreams.isNotEmpty()) {
+                    rebuildBuffers(mergeResult.mergedStreams, _uiState.value.filterPreset)
+                    val addedSummary = mergeResult.addedStreams.joinToString(", ") { it.shortLabel }.take(60)
+                    _uiState.update { state ->
+                        state.copy(
+                            streams = mergeResult.mergedStreams,
+                            inventoryImportState = InventoryImportUiState(
+                                isImporting = false,
+                                importedStreams = mergeResult.addedStreams,
+                                importBatchId = state.inventoryImportState.importBatchId + 1L,
+                                statusMessage = "${mergeResult.addedStreams.size} stream XML ($addedSummary) ditambahkan$warnNote",
+                                error = mergeResult.warningMessage
+                            )
                         )
-                    )
+                    }
+                    persistCurrentServerAndStreamsAsync()
+                    renderSignal.trySend(Unit)
+                } else {
+                    _uiState.update { state ->
+                        state.copy(
+                            inventoryImportState = state.inventoryImportState.copy(
+                                isImporting = false,
+                                importedStreams = emptyList(),
+                                statusMessage = if (mergeResult.warningMessage == null) {
+                                    "Semua stasiun dalam file XML sudah ada di Stream Aktif$warnNote"
+                                } else null,
+                                error = mergeResult.warningMessage
+                            )
+                        )
+                    }
                 }
-                persistCurrentServerAndStreamsAsync()
-                renderSignal.trySend(Unit)
             } else {
                 _uiState.update {
                     it.copy(

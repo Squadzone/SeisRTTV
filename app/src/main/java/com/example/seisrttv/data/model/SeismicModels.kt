@@ -1,5 +1,12 @@
 package com.example.seisrttv.data.model
 
+data class StreamLimitMergeResult(
+    val mergedStreams: List<StreamKey>,
+    val addedStreams: List<StreamKey>,
+    val skippedCount: Int,
+    val warningMessage: String?
+)
+
 /**
  * Uniquely identifies a seismic data stream in SEED convention: NET.STA.LOC.CHA
  */
@@ -19,6 +26,61 @@ data class StreamKey(
         get() = if (location.isBlank()) channel else "$location$channel"
 
     companion object {
+        const val MAX_ACTIVE_STREAMS = 40
+
+        fun mergeWithMaxLimit(
+            existing: List<StreamKey>,
+            incoming: List<StreamKey>,
+            maxLimit: Int = MAX_ACTIVE_STREAMS
+        ): StreamLimitMergeResult {
+            val current = existing.distinctBy { it.id }.take(maxLimit)
+            val existingIds = current.map { it.id }.toSet()
+            val incomingDistinct = incoming.distinctBy { it.id }
+            val newCandidates = incomingDistinct.filterNot { it.id in existingIds }
+
+            if (current.size >= maxLimit && newCandidates.isNotEmpty()) {
+                return StreamLimitMergeResult(
+                    mergedStreams = current,
+                    addedStreams = emptyList(),
+                    skippedCount = newCandidates.size,
+                    warningMessage = "Batas maksimum $maxLimit stasiun/stream aktif sudah tercapai. Hapus stasiun yang sudah ada lebih dahulu sebelum menambahkan lagi."
+                )
+            }
+
+            if (incomingDistinct.size > maxLimit && newCandidates.isEmpty()) {
+                return StreamLimitMergeResult(
+                    mergedStreams = current,
+                    addedStreams = emptyList(),
+                    skippedCount = 0,
+                    warningMessage = "File XML berisi ${incomingDistinct.size} stasiun, melebihi batas maksimum $maxLimit stasiun."
+                )
+            }
+
+            val availableSlots = (maxLimit - current.size).coerceAtLeast(0)
+            if (newCandidates.size > availableSlots) {
+                val accepted = newCandidates.take(availableSlots)
+                val skipped = newCandidates.size - accepted.size
+                val warning = if (current.isEmpty()) {
+                    "File XML berisi ${newCandidates.size} stasiun, melebihi batas maksimum $maxLimit stasiun. Hanya $maxLimit stasiun pertama yang dimasukkan ke Stream Aktif."
+                } else {
+                    "Batas maksimum $maxLimit stream aktif tercapai. Hanya $availableSlots stasiun ditambahkan ($skipped dilewati); hapus stasiun yang sudah ada lebih dahulu."
+                }
+                return StreamLimitMergeResult(
+                    mergedStreams = current + accepted,
+                    addedStreams = accepted,
+                    skippedCount = skipped,
+                    warningMessage = warning
+                )
+            }
+
+            return StreamLimitMergeResult(
+                mergedStreams = current + newCandidates,
+                addedStreams = newCandidates,
+                skippedCount = 0,
+                warningMessage = null
+            )
+        }
+
         fun parse(raw: String): StreamKey? {
             val parts = raw.trim().split(".")
             return when (parts.size) {
