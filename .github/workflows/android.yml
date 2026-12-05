@@ -1,11 +1,15 @@
-name: Android CI Build
+name: Android CI Release Build
 
 on:
   push:
     branches: [ "main", "master" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -13,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build & Test APK
+    name: Test & Build Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -31,6 +35,15 @@ jobs:
         with:
           gradle-version: '9.9.3'
 
+      - name: Extract Build Version
+        id: version
+        run: |
+          VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]//g')
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Detected version: v${VERSION_NAME} (code ${VERSION_CODE})"
+
       - name: Prepare Debug Keystore
         run: |
           if [ -f debug.keystore.base64 ]; then
@@ -39,18 +52,59 @@ jobs:
             keytool -genkey -v -keystore debug.keystore -alias androiddebugkey -keypass android -storepass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Verify Upload Keystore
+        run: |
+          if [ ! -f my-upload-key.jks ]; then
+            echo "Error: my-upload-key.jks not found in repository root."
+            exit 1
+          fi
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'SeisRttv2026ReleaseKey' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'SeisRttv2026ReleaseKey' }}
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Upload Debug APK
+      - name: Package Versioned Release APK
+        run: |
+          mkdir -p release-artifacts
+          VERSION_NAME="${{ steps.version.outputs.version_name }}"
+          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          APK_FILE=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -n1)
+          if [ -z "$APK_FILE" ]; then
+            echo "Error: Release APK output not found."
+            exit 1
+          fi
+          cp "$APK_FILE" "release-artifacts/SeisRTTV-v${VERSION_NAME}-b${VERSION_CODE}-release.apk"
+          ls -lh release-artifacts/
+
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: SeisRTTV-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: SeisRTTV-v${{ steps.version.outputs.version_name }}-b${{ steps.version.outputs.version_code }}-Release-APK
+          path: release-artifacts/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.version_name }}"
+          TITLE="SeisRTTV v${{ steps.version.outputs.version_name }} (Build ${{ steps.version.outputs.version_code }})"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-artifacts/*.apk --clobber
+            gh release edit "$TAG" --title "$TITLE"
+          else
+            gh release create "$TAG" release-artifacts/*.apk \
+              --title "$TITLE" \
+              --target "${{ github.sha }}" \
+              --notes "Automated release APK build for SeisRTTV v${{ steps.version.outputs.version_name }} (versionCode ${{ steps.version.outputs.version_code }})."
+          fi
