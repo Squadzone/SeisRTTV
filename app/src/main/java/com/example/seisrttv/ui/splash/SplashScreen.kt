@@ -69,7 +69,7 @@ fun SplashScreen(
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 1600,
+                durationMillis = 5000,
                 easing = LinearEasing
             )
         )
@@ -112,19 +112,21 @@ fun SplashScreen(
         label = "pulse_alpha"
     )
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(palette.bg)
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Center Content: Pulsing Radar Icon + Title + Progress + Tech Logs
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .padding(horizontal = 24.dp)
         ) {
             // Radar pulse ring with brand icon
@@ -258,6 +260,27 @@ fun SplashScreen(
                     textAlign = TextAlign.Start
                 )
             }
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+        ) {
+            Text(
+                text = "Dibuat oleh Yanuar Harry",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "© Tahun 2026",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
