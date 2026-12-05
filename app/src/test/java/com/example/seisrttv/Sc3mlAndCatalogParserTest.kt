@@ -136,4 +136,67 @@ class Sc3mlAndCatalogParserTest {
         assertEquals("GE", parsed[0].network)
         assertEquals("FAKI", parsed[0].station)
     }
+
+    @Test
+    fun selectPreferredXmlStream_prefersShzOr00ShzFromXml() {
+        val xml = """
+            <seiscomp>
+              <Inventory>
+                <network code="IA">
+                  <station code="KMMI">
+                    <sensorLocation code="00">
+                      <stream code="BHZ"/>
+                      <stream code="SHZ"/>
+                    </sensorLocation>
+                  </station>
+                  <station code="PLAI">
+                    <sensorLocation code="">
+                      <stream code="BHZ"/>
+                      <stream code="SHZ"/>
+                    </sensorLocation>
+                  </station>
+                  <station code="UGM">
+                    <sensorLocation code="">
+                      <stream code="BHZ"/>
+                    </sensorLocation>
+                  </station>
+                </network>
+              </Inventory>
+            </seiscomp>
+        """.trimIndent()
+
+        val stations = Sc3mlInventoryParser.parseXmlString(xml)
+        val kmmi = Sc3mlInventoryParser.selectPreferredXmlStream(stations.first { it.station == "KMMI" })
+        val plai = Sc3mlInventoryParser.selectPreferredXmlStream(stations.first { it.station == "PLAI" })
+        val ugm = Sc3mlInventoryParser.selectPreferredXmlStream(stations.first { it.station == "UGM" })
+
+        assertEquals("IA.KMMI.00.SHZ", kmmi?.id)
+        assertEquals("IA.PLAI..SHZ", plai?.id)
+        assertEquals("IA.UGM..BHZ", ugm?.id)
+    }
+
+    @Test
+    fun selectPreferredXmlStream_handlesDashLocationAndChannelCode() {
+        val xml = """
+            <FDSNStationXML>
+              <Network code="IA">
+                <Station code="BKB">
+                  <Channel locationCode="--" channelCode="SHZ"/>
+                </Station>
+                <Station code="MLKI">
+                  <Channel code="00.SHZ"/>
+                </Station>
+              </Network>
+            </FDSNStationXML>
+        """.trimIndent()
+
+        val stations = Sc3mlInventoryParser.parseXmlString(xml)
+        val bkb = Sc3mlInventoryParser.selectPreferredXmlStream(stations.first { it.station == "BKB" })
+        val mlki = Sc3mlInventoryParser.selectPreferredXmlStream(stations.first { it.station == "MLKI" })
+
+        assertEquals("IA.BKB..SHZ", bkb?.id)
+        assertEquals("SHZ", bkb?.seedLinkSelector)
+        assertEquals("IA.MLKI.00.SHZ", mlki?.id)
+        assertEquals("00SHZ", mlki?.seedLinkSelector)
+    }
 }

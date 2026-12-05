@@ -178,13 +178,17 @@ fun TraceDetailContent(
                 .border(1.dp, palette.border, RoundedCornerShape(10.dp))
                 .pointerInput(points) {
                     detectTapGestures { offset ->
-                        cursorFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        if (size.width > 0) {
+                            cursorFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        }
                     }
                 }
                 .pointerInput(points) {
                     detectDragGestures { change, _ ->
                         change.consume()
-                        cursorFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        if (size.width > 0) {
+                            cursorFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        }
                     }
                 }
                 .testTag("detail_waveform_canvas")

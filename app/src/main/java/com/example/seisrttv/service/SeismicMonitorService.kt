@@ -12,8 +12,12 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 class SeismicMonitorService : Service() {
 
@@ -26,41 +30,47 @@ class SeismicMonitorService : Service() {
         const val ACTION_STOP = "com.example.seisrttv.action.STOP"
 
         const val EXTRA_STREAM_COUNT = "extra_stream_count"
+        const val EXTRA_STATUS_TEXT = "extra_status_text"
 
-        fun start(context: Context, streamCount: Int) {
+        private val _stopRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        val stopRequests: SharedFlow<Unit> = _stopRequests.asSharedFlow()
+
+        fun start(context: Context, streamCount: Int, statusText: String? = null) {
             val intent = Intent(context, SeismicMonitorService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_STREAM_COUNT, streamCount)
+                if (!statusText.isNullOrBlank()) {
+                    putExtra(EXTRA_STATUS_TEXT, statusText)
+                }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
             }
         }
 
-        fun update(context: Context, streamCount: Int) {
+        fun update(context: Context, streamCount: Int, statusText: String? = null) {
             val intent = Intent(context, SeismicMonitorService::class.java).apply {
                 action = ACTION_UPDATE
                 putExtra(EXTRA_STREAM_COUNT, streamCount)
+                if (!statusText.isNullOrBlank()) {
+                    putExtra(EXTRA_STATUS_TEXT, statusText)
+                }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
             }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, SeismicMonitorService::class.java).apply {
-                action = ACTION_STOP
+            runCatching {
+                context.stopService(Intent(context, SeismicMonitorService::class.java))
             }
-            context.startService(intent)
         }
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var currentStreams = 0
+    private var currentStatusText: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,24 +81,30 @@ class SeismicMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                _stopRequests.tryEmit(Unit)
                 stopForegroundService()
                 return START_NOT_STICKY
             }
             ACTION_UPDATE -> {
                 currentStreams = intent.getIntExtra(EXTRA_STREAM_COUNT, currentStreams)
-                updateNotification(currentStreams)
+                val incomingText = intent.getStringExtra(EXTRA_STATUS_TEXT)
+                if (!incomingText.isNullOrBlank()) {
+                    currentStatusText = incomingText
+                }
+                startForegroundWithNotification(currentStreams, currentStatusText)
                 return START_STICKY
             }
             else -> {
                 currentStreams = intent?.getIntExtra(EXTRA_STREAM_COUNT, 0) ?: 0
-                startForegroundWithNotification(currentStreams)
+                currentStatusText = intent?.getStringExtra(EXTRA_STATUS_TEXT)
+                startForegroundWithNotification(currentStreams, currentStatusText)
                 return START_STICKY
             }
         }
     }
 
-    private fun startForegroundWithNotification(streamCount: Int) {
-        val notification = buildNotification(streamCount)
+    private fun startForegroundWithNotification(streamCount: Int, statusText: String?) {
+        val notification = buildNotification(streamCount, statusText)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -98,14 +114,11 @@ class SeismicMonitorService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-    }
-
-    private fun updateNotification(streamCount: Int) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        manager?.notify(NOTIFICATION_ID, buildNotification(streamCount))
+        manager?.notify(NOTIFICATION_ID, notification)
     }
 
-    private fun buildNotification(streamCount: Int): Notification {
+    private fun buildNotification(streamCount: Int, statusText: String?): Notification {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -116,21 +129,33 @@ class SeismicMonitorService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val messageText = if (streamCount > 0) {
-            "Menerima data real-time ($streamCount stream aktif)"
-        } else {
-            "Layanan pemantauan seismik aktif di latar belakang"
+        val stopIntent = Intent(this, SeismicMonitorService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val messageText = when {
+            !statusText.isNullOrBlank() -> statusText
+            streamCount > 0 -> "Streaming real-time aktif ($streamCount stream)"
+            else -> "Layanan pemantauan seismik aktif"
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_seismic_notification)
-            .setContentTitle("SeisRTTV • Pemantauan Seismik")
+            .setContentTitle("SeisRTTV • Streaming Real-Time")
             .setContentText(messageText)
-            .setSubText("Latar Belakang Aktif")
+            .setSubText("SeedLink Aktif")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(pendingIntent)
+            .addAction(0, "Hentikan", stopPendingIntent)
             .build()
     }
 
@@ -184,6 +209,12 @@ class SeismicMonitorService : Service() {
 
     override fun onDestroy() {
         releaseWakeLock()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         super.onDestroy()
     }
 

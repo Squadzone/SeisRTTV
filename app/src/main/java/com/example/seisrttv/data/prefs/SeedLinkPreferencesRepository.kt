@@ -13,8 +13,12 @@ import com.example.seisrttv.data.model.GainMode
 import com.example.seisrttv.data.model.StationCatalogEntry
 import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.data.model.TimeWindowOption
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,6 +40,8 @@ data class UserMonitorSettings(
 )
 
 class SeedLinkPreferencesRepository(private val context: Context) {
+
+    private val writeMutex = Mutex()
 
     private object Keys {
         val HOST = stringPreferencesKey("seedlink_host")
@@ -93,33 +99,57 @@ class SeedLinkPreferencesRepository(private val context: Context) {
         port: Int?,
         streams: List<StreamKey>
     ) {
-        context.seedLinkDataStore.edit { prefs ->
-            prefs[Keys.HOST] = host.trim()
-            prefs[Keys.PORT] = port?.toString() ?: ""
-            prefs[Keys.STREAMS_JSON] = encodeStreams(streams)
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { prefs ->
+                    prefs[Keys.HOST] = host.trim()
+                    prefs[Keys.PORT] = port?.toString() ?: ""
+                    prefs[Keys.STREAMS_JSON] = encodeStreams(streams)
+                }
+            }
         }
     }
 
     suspend fun saveImportedInventory(stations: List<StationCatalogEntry>) {
-        context.seedLinkDataStore.edit { prefs ->
-            prefs[Keys.INVENTORY_JSON] = encodeInventory(stations)
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { prefs ->
+                    prefs[Keys.INVENTORY_JSON] = encodeInventory(stations)
+                }
+            }
         }
     }
 
     suspend fun saveFilterPreset(preset: FilterPreset) {
-        context.seedLinkDataStore.edit { it[Keys.FILTER_PRESET] = preset.name }
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { it[Keys.FILTER_PRESET] = preset.name }
+            }
+        }
     }
 
     suspend fun saveGainMode(gainMode: GainMode) {
-        context.seedLinkDataStore.edit { it[Keys.GAIN_MODE] = gainMode.name }
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { it[Keys.GAIN_MODE] = gainMode.name }
+            }
+        }
     }
 
     suspend fun saveTimeWindow(window: TimeWindowOption) {
-        context.seedLinkDataStore.edit { it[Keys.TIME_WINDOW] = window.name }
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { it[Keys.TIME_WINDOW] = window.name }
+            }
+        }
     }
 
     suspend fun saveDarkTheme(isDark: Boolean) {
-        context.seedLinkDataStore.edit { it[Keys.IS_DARK_THEME] = isDark }
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { it[Keys.IS_DARK_THEME] = isDark }
+            }
+        }
     }
 
     suspend fun saveBackgroundConfig(
@@ -128,11 +158,15 @@ class SeedLinkPreferencesRepository(private val context: Context) {
         notification: Boolean,
         batteryAllowed: Boolean
     ) {
-        context.seedLinkDataStore.edit { prefs ->
-            prefs[Keys.BACKGROUND_ENABLED] = background
-            prefs[Keys.FOREGROUND_ENABLED] = foreground
-            prefs[Keys.NOTIFICATION_ENABLED] = notification
-            prefs[Keys.BATTERY_OPTIMIZATION_ALLOWED] = batteryAllowed
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { prefs ->
+                    prefs[Keys.BACKGROUND_ENABLED] = background
+                    prefs[Keys.FOREGROUND_ENABLED] = foreground
+                    prefs[Keys.NOTIFICATION_ENABLED] = notification
+                    prefs[Keys.BATTERY_OPTIMIZATION_ALLOWED] = batteryAllowed
+                }
+            }
         }
     }
 

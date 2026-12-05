@@ -58,13 +58,13 @@ object Sc3mlInventoryParser {
                 when (tag) {
                     "network" -> {
                         inNetwork = true
-                        currentNet = attr(attributes, "code", "network").uppercase()
+                        currentNet = attr(attributes, "code", "networkCode", "network").uppercase()
                     }
                     "station" -> {
                         inStation = true
-                        val netAttr = attr(attributes, "network", "net")
+                        val netAttr = attr(attributes, "network", "networkCode", "net")
                         if (netAttr.isNotBlank()) currentNet = netAttr.uppercase()
-                        currentSta = attr(attributes, "code", "name").uppercase()
+                        currentSta = attr(attributes, "code", "stationCode", "name").uppercase()
                         currentStaDesc = attr(attributes, "description", "desc")
                         currentLoc = ""
                         if (currentNet.isNotBlank() && currentSta.isNotBlank()) {
@@ -73,25 +73,32 @@ object Sc3mlInventoryParser {
                     }
                     "sensorlocation", "location" -> {
                         inLocation = true
-                        currentLoc = attr(attributes, "code", "location").uppercase()
+                        currentLoc = normalizeLocation(attr(attributes, "code", "locationCode", "location"))
                     }
                     "stream", "channel" -> {
                         inChannelOrStream = true
-                        val chaCode = attr(attributes, "code", "seedname").uppercase()
-                        val locAttr = attr(attributes, "locationCode", "location").uppercase()
-                        val effectiveLoc = if (locAttr.isNotBlank() || !inLocation) locAttr else currentLoc
+                        val rawCha = attr(attributes, "code", "seedname", "channelCode", "channel").uppercase()
+                        val rawLocAttr = normalizeLocation(attr(attributes, "locationCode", "location"))
+                        val (parsedLoc, chaCode) = if ('.' in rawCha) {
+                            val parts = rawCha.split('.', limit = 2)
+                            normalizeLocation(parts[0]) to parts[1].trim()
+                        } else {
+                            rawLocAttr to rawCha
+                        }
+                        val effectiveLoc = if (parsedLoc.isNotBlank() || !inLocation) parsedLoc else currentLoc
                         val type = attr(attributes, "type").ifBlank { "D" }.uppercase()
+                        val isDataType = type == "D" || type == "CONTINUOUS" || type == "GEOPHYSICAL"
 
-                        if (currentNet.isNotBlank() && currentSta.isNotBlank() && chaCode.isNotBlank() && type == "D") {
+                        if (currentNet.isNotBlank() && currentSta.isNotBlank() && chaCode.isNotBlank() && isDataType) {
                             val st = ensureStation(stationMap, currentNet, currentSta, currentStaDesc)
-                            st.channels.add(ChannelCatalogEntry(effectiveLoc, chaCode, type))
+                            st.channels.add(ChannelCatalogEntry(effectiveLoc, chaCode, "D"))
                         }
                     }
                     "binding", "key" -> {
                         val net = attr(attributes, "networkCode", "network").ifBlank { currentNet }.uppercase()
                         val sta = attr(attributes, "stationCode", "station").ifBlank { currentSta }.uppercase()
                         val cha = attr(attributes, "channelCode", "channel").uppercase()
-                        val loc = attr(attributes, "locationCode", "location").uppercase()
+                        val loc = normalizeLocation(attr(attributes, "locationCode", "location"))
                         if (net.isNotBlank() && sta.isNotBlank()) {
                             val st = ensureStation(stationMap, net, sta, "")
                             if (cha.isNotBlank()) {
@@ -200,6 +207,31 @@ object Sc3mlInventoryParser {
             .sortedWith(compareBy({ it.network }, { it.station }))
     }
 
+    fun selectPreferredXmlStream(entry: StationCatalogEntry): com.example.seisrttv.data.model.StreamKey? {
+        val preferred = entry.channels.firstOrNull {
+            it.channel.equals("SHZ", ignoreCase = true) && it.location == "00"
+        } ?: entry.channels.firstOrNull {
+            it.channel.equals("SHZ", ignoreCase = true) && it.location.isBlank()
+        } ?: entry.channels.firstOrNull {
+            it.channel.equals("SHZ", ignoreCase = true)
+        } ?: entry.channels.firstOrNull {
+            it.channel.equals("BHZ", ignoreCase = true)
+        } ?: entry.channels.firstOrNull {
+            it.channel.equals("HHZ", ignoreCase = true)
+        } ?: entry.channels.firstOrNull {
+            it.channel.endsWith("Z", ignoreCase = true)
+        } ?: entry.channels.firstOrNull()
+
+        return preferred?.let { ch ->
+            com.example.seisrttv.data.model.StreamKey(
+                network = entry.network,
+                station = entry.station,
+                location = ch.location,
+                channel = ch.channel
+            )
+        }
+    }
+
     private fun channelPriority(code: String): Int = when {
         code == "BHZ" -> 0
         code == "HHZ" -> 1
@@ -237,6 +269,11 @@ object Sc3mlInventoryParser {
             }
         }
         return ""
+    }
+
+    private fun normalizeLocation(raw: String): String {
+        val clean = raw.trim().uppercase()
+        return if (clean == "--" || clean == "-") "" else clean
     }
 
     internal fun sanitizeXml(raw: String): String {

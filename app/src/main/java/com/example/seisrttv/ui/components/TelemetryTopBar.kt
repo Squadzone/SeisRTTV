@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -39,7 +40,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -59,6 +59,7 @@ import java.util.Locale
 fun TelemetryTopBar(
     uiState: ScrttvUiState,
     onToggleLive: () -> Unit,
+    onToggleStreaming: () -> Unit,
     onReconnect: () -> Unit,
     onOpenServerConfig: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -250,6 +251,36 @@ fun TelemetryTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val isStreaming = uiState.isStreaming
+            val toggleBg = if (isStreaming) palette.coral.copy(alpha = 0.16f) else palette.emerald.copy(alpha = 0.16f)
+            val toggleBorder = if (isStreaming) palette.coral else palette.emerald
+            val toggleContent = if (isStreaming) palette.coral else palette.emerald
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(toggleBg)
+                    .border(1.dp, toggleBorder, RoundedCornerShape(6.dp))
+                    .clickable(onClick = onToggleStreaming)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("stream_toggle_button")
+            ) {
+                Icon(
+                    imageVector = if (isStreaming) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                    contentDescription = if (isStreaming) "Hentikan Streaming Real-Time" else "Mulai Streaming Real-Time",
+                    tint = toggleContent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = toggleContent,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
             TelemetryPill(
                 label = "LATENSI",
                 value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
