@@ -1,0 +1,8 @@
+{
+  "name": "SeisRTTV",
+  "description": "Real-time SeisComP scrttv seismic waveform trace viewer connected via SeedLink with low-latency MiniSEED decoding.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

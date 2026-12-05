@@ -1,0 +1,198 @@
+package com.example.seisrttv.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.seisrttv.data.model.FilterPreset
+import com.example.seisrttv.data.model.GainMode
+import com.example.seisrttv.data.model.TimeWindowOption
+import com.example.ui.theme.ObservatoryBorder
+import com.example.ui.theme.ObservatorySurface
+import com.example.ui.theme.ObservatorySurfaceCard
+import com.example.ui.theme.ObservatorySurfaceElevated
+import com.example.ui.theme.SeismicCyan
+import com.example.ui.theme.SeismicEmerald
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+
+@Composable
+fun OperatorControlDock(
+    selectedWindow: TimeWindowOption,
+    selectedFilter: FilterPreset,
+    selectedGain: GainMode,
+    onSelectWindow: (TimeWindowOption) -> Unit,
+    onSelectFilter: (FilterPreset) -> Unit,
+    onSelectGain: (GainMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(ObservatorySurface)
+            .border(0.5.dp, ObservatoryBorder)
+            .navigationBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DockDropdownSelector(
+            label = "RENTANG",
+            selectedText = selectedWindow.label,
+            accentColor = SeismicCyan,
+            items = TimeWindowOption.entries,
+            itemLabel = { it.label },
+            selectedItem = selectedWindow,
+            onSelect = onSelectWindow,
+            testTag = "dropdown_rentang",
+            modifier = Modifier.weight(0.9f)
+        )
+
+        DockDropdownSelector(
+            label = "GAIN",
+            selectedText = selectedGain.label,
+            accentColor = SeismicEmerald,
+            items = GainMode.entries,
+            itemLabel = { it.label },
+            selectedItem = selectedGain,
+            onSelect = onSelectGain,
+            testTag = "dropdown_gain",
+            modifier = Modifier.weight(0.9f)
+        )
+
+        DockDropdownSelector(
+            label = "FILTER",
+            selectedText = selectedFilter.shortCode,
+            accentColor = SeismicCyan,
+            items = FilterPreset.entries,
+            itemLabel = { it.label },
+            selectedItem = selectedFilter,
+            onSelect = onSelectFilter,
+            testTag = "dropdown_filter",
+            modifier = Modifier.weight(1.3f)
+        )
+    }
+}
+
+@Composable
+private fun <T> DockDropdownSelector(
+    label: String,
+    selectedText: String,
+    accentColor: Color,
+    items: List<T>,
+    itemLabel: (T) -> String,
+    selectedItem: T,
+    onSelect: (T) -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(ObservatorySurfaceCard)
+                .border(1.dp, ObservatoryBorder, RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag(testTag)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    fontSize = 9.sp,
+                    maxLines = 1
+                )
+                Text(
+                    text = selectedText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accentColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = "Pilih $label",
+                tint = TextMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(ObservatorySurfaceElevated)
+        ) {
+            items.forEach { item ->
+                val isSelected = item == selectedItem
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = itemLabel(item),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isSelected) accentColor else TextPrimary,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        onSelect(item)
+                    }
+                )
+            }
+        }
+    }
+}
