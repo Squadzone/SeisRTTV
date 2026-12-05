@@ -33,14 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,12 +49,13 @@ fun BackgroundSettingsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val palette = MaterialTheme.observatoryPalette
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObservatorySurface,
-        contentColor = TextPrimary
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -80,27 +74,27 @@ fun BackgroundSettingsSheet(
                     Icon(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = null,
-                        tint = SeismicCyan
+                        tint = palette.cyan
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Pengaturan Layar & Latar Belakang",
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("close_settings_button")
                 ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Tutup", tint = TextSecondary)
+                    Icon(Icons.Outlined.Close, contentDescription = "Tutup", tint = palette.textSecondary)
                 }
             }
 
             Text(
                 text = "Kelola perilaku operasional SeisRTTV saat aplikasi berjalan di background atau foreground.",
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
+                color = palette.textSecondary
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -150,12 +144,13 @@ private fun SettingToggleCard(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String
 ) {
+    val palette = MaterialTheme.observatoryPalette
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(ObservatorySurfaceElevated)
-            .border(1.dp, ObservatoryBorder, RoundedCornerShape(10.dp))
+            .background(palette.surfaceElevated)
+            .border(1.dp, palette.border, RoundedCornerShape(10.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -165,13 +160,13 @@ private fun SettingToggleCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
+                color = palette.textMuted
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -179,10 +174,10 @@ private fun SettingToggleCard(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = ObservatorySurface,
-                checkedTrackColor = SeismicCyan,
-                uncheckedThumbColor = TextMuted,
-                uncheckedTrackColor = ObservatoryBorder
+                checkedThumbColor = palette.surface,
+                checkedTrackColor = palette.cyan,
+                uncheckedThumbColor = palette.textMuted,
+                uncheckedTrackColor = palette.border
             ),
             modifier = Modifier.testTag(testTag)
         )

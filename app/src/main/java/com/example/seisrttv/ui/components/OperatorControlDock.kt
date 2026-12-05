@@ -40,14 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.example.seisrttv.data.model.FilterPreset
 import com.example.seisrttv.data.model.GainMode
 import com.example.seisrttv.data.model.TimeWindowOption
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.ObservatorySurfaceCard
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.observatoryPalette
 
 @Composable
 fun OperatorControlDock(
@@ -59,11 +52,12 @@ fun OperatorControlDock(
     onSelectGain: (GainMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = MaterialTheme.observatoryPalette
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(ObservatorySurface)
-            .border(0.5.dp, ObservatoryBorder)
+            .background(palette.surface)
+            .border(0.5.dp, palette.border)
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -72,7 +66,7 @@ fun OperatorControlDock(
         DockDropdownSelector(
             label = "RENTANG",
             selectedText = selectedWindow.label,
-            accentColor = SeismicCyan,
+            accentColor = palette.cyan,
             items = TimeWindowOption.entries,
             itemLabel = { it.label },
             selectedItem = selectedWindow,
@@ -84,7 +78,7 @@ fun OperatorControlDock(
         DockDropdownSelector(
             label = "GAIN",
             selectedText = selectedGain.label,
-            accentColor = SeismicEmerald,
+            accentColor = palette.emerald,
             items = GainMode.entries,
             itemLabel = { it.label },
             selectedItem = selectedGain,
@@ -96,7 +90,7 @@ fun OperatorControlDock(
         DockDropdownSelector(
             label = "FILTER",
             selectedText = selectedFilter.shortCode,
-            accentColor = SeismicCyan,
+            accentColor = palette.cyan,
             items = FilterPreset.entries,
             itemLabel = { it.label },
             selectedItem = selectedFilter,
@@ -120,6 +114,7 @@ private fun <T> DockDropdownSelector(
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val palette = MaterialTheme.observatoryPalette
 
     Box(modifier = modifier) {
         Row(
@@ -129,8 +124,8 @@ private fun <T> DockDropdownSelector(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(ObservatorySurfaceCard)
-                .border(1.dp, ObservatoryBorder, RoundedCornerShape(8.dp))
+                .background(palette.surfaceCard)
+                .border(1.dp, palette.border, RoundedCornerShape(8.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 10.dp, vertical = 6.dp)
                 .testTag(testTag)
@@ -139,7 +134,7 @@ private fun <T> DockDropdownSelector(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
+                    color = palette.textMuted,
                     fontSize = 9.sp,
                     maxLines = 1
                 )
@@ -156,7 +151,7 @@ private fun <T> DockDropdownSelector(
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = "Pilih $label",
-                tint = TextMuted,
+                tint = palette.textMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -164,7 +159,7 @@ private fun <T> DockDropdownSelector(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.background(ObservatorySurfaceElevated)
+            modifier = Modifier.background(palette.surfaceElevated)
         ) {
             items.forEach { item ->
                 val isSelected = item == selectedItem
@@ -173,7 +168,7 @@ private fun <T> DockDropdownSelector(
                         Text(
                             text = itemLabel(item),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (isSelected) accentColor else TextPrimary,
+                            color = if (isSelected) accentColor else palette.textPrimary,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                         )
                     },

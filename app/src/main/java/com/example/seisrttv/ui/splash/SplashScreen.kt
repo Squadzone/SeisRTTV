@@ -55,14 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.ObservatoryBg
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 
 @Composable
 fun SplashScreen(
@@ -70,13 +63,13 @@ fun SplashScreen(
     modifier: Modifier = Modifier
 ) {
     val progress = remember { Animatable(0f) }
+    val palette = MaterialTheme.observatoryPalette
 
     LaunchedEffect(Unit) {
-        // 5-second (5000 ms) smooth system loading progression
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 5000,
+                durationMillis = 1600,
                 easing = LinearEasing
             )
         )
@@ -122,7 +115,7 @@ fun SplashScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ObservatoryBg)
+            .background(palette.bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -142,7 +135,7 @@ fun SplashScreen(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val radius = size.minDimension / 2f
                     drawCircle(
-                        color = SeismicCyan.copy(alpha = pulseAlpha),
+                        color = palette.cyan.copy(alpha = pulseAlpha),
                         radius = radius * pulseScale,
                         center = Offset(size.width / 2f, size.height / 2f),
                         style = Stroke(width = 2.dp.toPx())
@@ -153,8 +146,8 @@ fun SplashScreen(
                     modifier = Modifier
                         .size(100.dp)
                         .clip(CircleShape)
-                        .background(ObservatorySurfaceElevated)
-                        .border(1.5.dp, SeismicCyan, CircleShape),
+                        .background(palette.surfaceElevated)
+                        .border(1.5.dp, palette.cyan, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -172,7 +165,7 @@ fun SplashScreen(
             Text(
                 text = "SeisRTTV",
                 style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary,
+                color = palette.textPrimary,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
@@ -183,7 +176,7 @@ fun SplashScreen(
             Text(
                 text = "SEISMIC WAVEFORM OBSERVATORY",
                 style = MaterialTheme.typography.labelSmall,
-                color = SeismicCyan,
+                color = palette.cyan,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 2.sp
@@ -219,13 +212,13 @@ fun SplashScreen(
                     Text(
                         text = "MEMUAT SISTEM",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
+                        color = palette.textMuted,
                         fontSize = 10.sp
                     )
                     Text(
                         text = "$percentInt%",
                         style = MaterialTheme.typography.labelMedium,
-                        color = SeismicEmerald,
+                        color = palette.emerald,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -238,8 +231,8 @@ fun SplashScreen(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = SeismicCyan,
-                    trackColor = ObservatoryBorder
+                    color = palette.cyan,
+                    trackColor = palette.border
                 )
             }
 
@@ -251,15 +244,15 @@ fun SplashScreen(
                     .fillMaxWidth()
                     .widthIn(max = 340.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(ObservatorySurfaceElevated)
-                    .border(1.dp, ObservatoryBorder, RoundedCornerShape(6.dp))
+                    .background(palette.surfaceElevated)
+                    .border(1.dp, palette.border, RoundedCornerShape(6.dp))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = bootLog,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SeismicEmerald,
+                    color = palette.emerald,
                     fontSize = 11.sp,
                     maxLines = 1,
                     textAlign = TextAlign.Start
@@ -275,9 +268,10 @@ private fun StepIndicator(
     active: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (active) SeismicEmerald.copy(alpha = 0.2f) else ObservatorySurfaceElevated
-    val borderCol = if (active) SeismicEmerald else ObservatoryBorder
-    val textCol = if (active) SeismicEmerald else TextMuted
+    val palette = MaterialTheme.observatoryPalette
+    val bg = if (active) palette.emerald.copy(alpha = 0.2f) else palette.surfaceElevated
+    val borderCol = if (active) palette.emerald else palette.border
+    val textCol = if (active) palette.emerald else palette.textMuted
 
     Row(
         modifier = modifier
@@ -292,7 +286,7 @@ private fun StepIndicator(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = SeismicEmerald,
+                tint = palette.emerald,
                 modifier = Modifier.size(10.dp)
             )
             Spacer(modifier = Modifier.width(2.dp))

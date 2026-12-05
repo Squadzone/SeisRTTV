@@ -48,18 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.seisrttv.data.dsp.TraceRenderState
 import com.example.seisrttv.data.model.FilterPreset
-import com.example.ui.theme.ObservatoryBg
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatoryGridLine
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicAmber
-import com.example.ui.theme.SeismicCoral
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -75,12 +64,13 @@ fun TraceDetailSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val palette = MaterialTheme.observatoryPalette
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObservatorySurface,
-        contentColor = TextPrimary
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
     ) {
         TraceDetailContent(
             trace = trace,
@@ -109,6 +99,7 @@ fun TraceDetailContent(
     modifier: Modifier = Modifier
 ) {
     var cursorFraction by remember(trace.streamKey.id) { mutableStateOf<Float?>(null) }
+    val palette = MaterialTheme.observatoryPalette
 
     Column(
         modifier = modifier,
@@ -123,19 +114,19 @@ fun TraceDetailContent(
                 Text(
                     text = trace.streamKey.shortLabel,
                     style = MaterialTheme.typography.titleLarge,
-                    color = SeismicCyan
+                    color = palette.cyan
                 )
                 Text(
                     text = "Filter: ${filterPreset.label} • Seq #${trace.lastSequence}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("close_detail_button")
             ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Tutup inspektor", tint = TextSecondary)
+                Icon(Icons.Outlined.Close, contentDescription = "Tutup inspektor", tint = palette.textSecondary)
             }
         }
 
@@ -151,8 +142,8 @@ fun TraceDetailContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .background(ObservatorySurfaceElevated)
-                .border(1.dp, ObservatoryBorder, RoundedCornerShape(8.dp))
+                .background(palette.surfaceElevated)
+                .border(1.dp, palette.border, RoundedCornerShape(8.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -161,19 +152,19 @@ fun TraceDetailContent(
                 Text(
                     text = "UTC: ${UtcTimeFormatter.formatFullUtc(inspectedPoint.first)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = SeismicAmber
+                    color = palette.amber
                 )
                 Text(
                     text = String.format(Locale.US, "%.1f cnt", inspectedPoint.second),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
+                    color = palette.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
             } else {
                 Text(
                     text = "Sentuh atau geser waveform untuk membaca waktu & amplitudo UTC",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted
+                    color = palette.textMuted
                 )
             }
         }
@@ -183,8 +174,8 @@ fun TraceDetailContent(
                 .fillMaxWidth()
                 .height(200.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(ObservatoryBg)
-                .border(1.dp, ObservatoryBorder, RoundedCornerShape(10.dp))
+                .background(palette.bg)
+                .border(1.dp, palette.border, RoundedCornerShape(10.dp))
                 .pointerInput(points) {
                     detectTapGestures { offset ->
                         cursorFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -204,7 +195,7 @@ fun TraceDetailContent(
                 val midY = h * 0.5f
 
                 drawLine(
-                    color = ObservatoryGridLine,
+                    color = palette.gridLine,
                     start = Offset(0f, midY),
                     end = Offset(w, midY),
                     strokeWidth = 1.dp.toPx()
@@ -239,7 +230,7 @@ fun TraceDetailContent(
                     }
                     drawPath(
                         path = path,
-                        color = SeismicCyan,
+                        color = palette.cyan,
                         style = Stroke(width = 1.6.dp.toPx())
                     )
                 }
@@ -247,7 +238,7 @@ fun TraceDetailContent(
                 cursorFraction?.let { frac ->
                     val cx = frac * w
                     drawLine(
-                        color = SeismicAmber,
+                        color = palette.amber,
                         start = Offset(cx, 0f),
                         end = Offset(cx, h),
                         strokeWidth = 1.5.dp.toPx()
@@ -268,13 +259,13 @@ fun TraceDetailContent(
             DetailMetricCard(
                 label = "LATENSI",
                 value = UtcTimeFormatter.formatLatency(trace.feedLatencyMs),
-                valueColor = if (trace.feedLatencyMs in 0..3500) SeismicEmerald else SeismicAmber,
+                valueColor = if (trace.feedLatencyMs in 0..3500) palette.emerald else palette.amber,
                 modifier = Modifier.weight(1f)
             )
             DetailMetricCard(
                 label = "STA/LTA",
                 value = String.format(Locale.US, "%.2fx", trace.staLtaRatio),
-                valueColor = if (trace.isTriggered) SeismicCoral else TextPrimary,
+                valueColor = if (trace.isTriggered) palette.coral else palette.textPrimary,
                 modifier = Modifier.weight(1f)
             )
             DetailMetricCard(
@@ -294,10 +285,10 @@ fun TraceDetailContent(
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = null,
-                    tint = SeismicCoral
+                    tint = palette.coral
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Hapus Stream dari Tampilan", color = SeismicCoral)
+                Text("Hapus Stream dari Tampilan", color = palette.coral)
             }
         }
 
@@ -310,25 +301,26 @@ private fun DetailMetricCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    valueColor: Color = TextPrimary
+    valueColor: Color? = null
 ) {
+    val palette = MaterialTheme.observatoryPalette
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(ObservatorySurfaceElevated)
-            .border(1.dp, ObservatoryBorder, RoundedCornerShape(8.dp))
+            .background(palette.surfaceElevated)
+            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextMuted
+            color = palette.textMuted
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
-            color = valueColor,
+            color = valueColor ?: palette.textPrimary,
             fontWeight = FontWeight.Bold
         )
     }

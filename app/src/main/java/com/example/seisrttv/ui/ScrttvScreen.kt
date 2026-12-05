@@ -57,14 +57,7 @@ import com.example.seisrttv.ui.components.TraceDetailContent
 import com.example.seisrttv.ui.components.TraceDetailSheet
 import com.example.seisrttv.ui.components.TraceRowItem
 import com.example.seisrttv.ui.components.UtcTimeAxisBar
-import com.example.ui.theme.ObservatoryBg
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.SeismicAmber
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 
 @Composable
 fun ScrttvScreen(
@@ -72,6 +65,7 @@ fun ScrttvScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val palette = MaterialTheme.observatoryPalette
 
     BackHandler(enabled = uiState.selectedTraceKey != null || uiState.showServerSheet) {
         when {
@@ -83,7 +77,7 @@ fun ScrttvScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ObservatoryBg)
+            .background(palette.bg)
     ) {
         TelemetryTopBar(
             uiState = uiState,
@@ -150,27 +144,27 @@ fun ScrttvScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.GraphicEq,
                                         contentDescription = null,
-                                        tint = SeismicCyan,
+                                        tint = palette.cyan,
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Text(
                                         text = "Belum Ada Stream SeedLink Aktif",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
+                                        color = palette.textPrimary,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
                                         text = "Masukkan IP/Port SeedLink dan pilih stasiun atau impor banyak file SC3ML / Inventory XML SeisComP.",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
+                                        color = palette.textSecondary,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Button(
                                         onClick = { viewModel.openServerSheet(true) },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = SeismicCyan,
-                                            contentColor = ObservatoryBg
+                                            containerColor = palette.cyan,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
                                         ),
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
@@ -231,8 +225,8 @@ fun ScrttvScreen(
                             onClick = viewModel::snapToLive,
                             shape = RoundedCornerShape(24.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = SeismicAmber,
-                                contentColor = ObservatoryBg
+                                containerColor = palette.amber,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
                             ),
                             modifier = Modifier.testTag("snap_to_live_button")
                         ) {
@@ -266,8 +260,8 @@ fun ScrttvScreen(
                         modifier = Modifier
                             .weight(0.38f)
                             .fillMaxHeight()
-                            .background(ObservatorySurface)
-                            .border(1.dp, ObservatoryBorder)
+                            .background(palette.surface)
+                            .border(1.dp, palette.border)
                     ) {
                         TraceDetailContent(
                             trace = selectedTrace,

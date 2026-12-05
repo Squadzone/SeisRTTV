@@ -45,15 +45,31 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiState.isDarkTheme) {
+                val barStyle = if (uiState.isDarkTheme) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
+
             SeisRttvTheme(darkTheme = uiState.isDarkTheme) {
-                // Request perijinan notifikasi untuk Android 13+ (API 33+) secara graceful
+                var showSplash by rememberSaveable { mutableStateOf(true) }
+
+                // Request perijinan notifikasi untuk Android 13+ (API 33+) setelah splash selesai
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
                 ) { /* Status dihandle otomatis oleh sistem Android */ }
 
-                LaunchedEffect(Unit) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        if (ContextCompat.checkSelfPermission(
+                LaunchedEffect(showSplash) {
+                    if (!showSplash && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (uiState.foregroundEnabled && uiState.notificationEnabled &&
+                            ContextCompat.checkSelfPermission(
                                 this@MainActivity,
                                 Manifest.permission.POST_NOTIFICATIONS
                             ) != PackageManager.PERMISSION_GRANTED
@@ -61,20 +77,7 @@ class MainActivity : ComponentActivity() {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     }
-
-                    // Minta pengecualian optimasi baterai agar Android tidak memutus koneksi di latar belakang
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        val pm = getSystemService(android.os.PowerManager::class.java)
-                        if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
-                            val batteryIntent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                data = android.net.Uri.parse("package:$packageName")
-                            }
-                            runCatching { startActivity(batteryIntent) }
-                        }
-                    }
                 }
-
-                var showSplash by rememberSaveable { mutableStateOf(true) }
 
                 Crossfade(
                     targetState = showSplash,

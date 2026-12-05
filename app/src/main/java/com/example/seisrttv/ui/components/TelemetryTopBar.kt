@@ -52,16 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seisrttv.data.model.ConnectionStatus
 import com.example.seisrttv.ui.ScrttvUiState
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicAmber
-import com.example.ui.theme.SeismicCoral
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 import java.util.Locale
 
 @Composable
@@ -74,13 +65,14 @@ fun TelemetryTopBar(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = MaterialTheme.observatoryPalette
     val statusColor by animateColorAsState(
         targetValue = when (uiState.connectionStatus) {
-            ConnectionStatus.LIVE -> if (uiState.isLiveFollowing) SeismicEmerald else SeismicAmber
-            ConnectionStatus.CONNECTING -> SeismicCyan
-            ConnectionStatus.RECONNECTING -> SeismicAmber
-            ConnectionStatus.ERROR -> SeismicCoral
-            ConnectionStatus.DISCONNECTED -> TextMuted
+            ConnectionStatus.LIVE -> if (uiState.isLiveFollowing) palette.emerald else palette.amber
+            ConnectionStatus.CONNECTING -> palette.cyan
+            ConnectionStatus.RECONNECTING -> palette.amber
+            ConnectionStatus.ERROR -> palette.coral
+            ConnectionStatus.DISCONNECTED -> palette.textMuted
         },
         label = "status_color"
     )
@@ -99,7 +91,7 @@ fun TelemetryTopBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(ObservatorySurface)
+            .background(palette.surface)
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -128,13 +120,13 @@ fun TelemetryTopBar(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .border(1.dp, SeismicCyan.copy(alpha = 0.7f), CircleShape)
+                                .border(1.dp, palette.cyan.copy(alpha = 0.7f), CircleShape)
                         )
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
                             text = "SeisRTTV",
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -144,14 +136,14 @@ fun TelemetryTopBar(
                             "Offline"
                         }
                         Surface(
-                            color = ObservatorySurfaceElevated,
+                            color = palette.surfaceElevated,
                             shape = RoundedCornerShape(4.dp),
-                            modifier = Modifier.border(1.dp, ObservatoryBorder, RoundedCornerShape(4.dp))
+                            modifier = Modifier.border(1.dp, palette.border, RoundedCornerShape(4.dp))
                         ) {
                             Text(
                                 text = endpointText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.serverHost.isNotBlank()) SeismicCyan else TextMuted,
+                                color = if (uiState.serverHost.isNotBlank()) palette.cyan else palette.textMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -161,7 +153,7 @@ fun TelemetryTopBar(
                     Text(
                         text = uiState.statusMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -179,9 +171,9 @@ fun TelemetryTopBar(
                         .testTag("toggle_live_button")
                 ) {
                     val iconTint = when {
-                        !hasStations -> TextMuted.copy(alpha = 0.35f)
-                        uiState.isLiveFollowing -> SeismicCyan
-                        else -> SeismicAmber
+                        !hasStations -> palette.textMuted.copy(alpha = 0.35f)
+                        uiState.isLiveFollowing -> palette.cyan
+                        else -> palette.amber
                     }
                     Icon(
                         imageVector = if (hasStations && uiState.isLiveFollowing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -199,7 +191,7 @@ fun TelemetryTopBar(
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
                         contentDescription = "Hubungkan ulang SeedLink",
-                        tint = if (hasStations) TextSecondary else TextMuted.copy(alpha = 0.35f)
+                        tint = if (hasStations) palette.textSecondary else palette.textMuted.copy(alpha = 0.35f)
                     )
                 }
                 IconButton(
@@ -211,7 +203,7 @@ fun TelemetryTopBar(
                     Icon(
                         imageVector = Icons.Outlined.Dns,
                         contentDescription = "Pengaturan server dan stasiun SeedLink",
-                        tint = SeismicCyan
+                        tint = palette.cyan
                     )
                 }
                 // Dark/Light theme toggle (placed right before settings button)
@@ -224,7 +216,7 @@ fun TelemetryTopBar(
                     Icon(
                         imageVector = if (uiState.isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                         contentDescription = if (uiState.isDarkTheme) "Ganti ke Tema Terang" else "Ganti ke Tema Gelap",
-                        tint = SeismicAmber
+                        tint = palette.amber
                     )
                 }
                 // Settings button
@@ -237,17 +229,17 @@ fun TelemetryTopBar(
                     Icon(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = "Pengaturan Latar Belakang & Baterai",
-                        tint = TextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
         }
 
         val latencyColor = when {
-            uiState.avgFeedLatencyMs < 0L -> TextMuted
-            uiState.avgFeedLatencyMs <= 3_500L -> SeismicEmerald
-            uiState.avgFeedLatencyMs <= 10_000L -> SeismicAmber
-            else -> SeismicCoral
+            uiState.avgFeedLatencyMs < 0L -> palette.textMuted
+            uiState.avgFeedLatencyMs <= 3_500L -> palette.emerald
+            uiState.avgFeedLatencyMs <= 10_000L -> palette.amber
+            else -> palette.coral
         }
 
         Row(
@@ -266,27 +258,27 @@ fun TelemetryTopBar(
             TelemetryPill(
                 label = "DECODE",
                 value = "${uiState.avgDecodeMicros}µs",
-                valueColor = SeismicCyan
+                valueColor = palette.cyan
             )
             TelemetryPill(
                 label = "RATE",
                 value = String.format(Locale.US, "%.1f pkt/s", uiState.packetsPerSec),
-                valueColor = TextPrimary
+                valueColor = palette.textPrimary
             )
             TelemetryPill(
                 label = "UTC",
                 value = UtcTimeFormatter.formatHms(uiState.currentUtcMs),
-                valueColor = SeismicCyan
+                valueColor = palette.cyan
             )
             TelemetryPill(
                 label = "STREAM",
                 value = "${uiState.streams.size}",
-                valueColor = TextPrimary
+                valueColor = palette.textPrimary
             )
             TelemetryPill(
                 label = "MODE",
                 value = if (uiState.backgroundEnabled) "BG AKTIF" else "BG MATI",
-                valueColor = if (uiState.backgroundEnabled) SeismicEmerald else SeismicAmber
+                valueColor = if (uiState.backgroundEnabled) palette.emerald else palette.amber
             )
         }
     }
@@ -299,6 +291,7 @@ private fun TelemetryPill(
     valueColor: Color,
     onClick: (() -> Unit)? = null
 ) {
+    val palette = MaterialTheme.observatoryPalette
     val clickableMod = if (onClick != null) {
         Modifier.clickable(onClick = onClick)
     } else Modifier
@@ -307,15 +300,15 @@ private fun TelemetryPill(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(ObservatorySurfaceElevated)
-            .border(1.dp, ObservatoryBorder, RoundedCornerShape(6.dp))
+            .background(palette.surfaceElevated)
+            .border(1.dp, palette.border, RoundedCornerShape(6.dp))
             .then(clickableMod)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextMuted,
+            color = palette.textMuted,
             fontSize = 9.sp
         )
         Spacer(modifier = Modifier.width(5.dp))

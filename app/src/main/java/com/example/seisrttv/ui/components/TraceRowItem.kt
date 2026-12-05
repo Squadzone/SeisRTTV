@@ -33,19 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.seisrttv.data.dsp.TraceRenderState
-import com.example.ui.theme.ObservatoryBg
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatoryGridLine
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicAmber
-import com.example.ui.theme.SeismicCoral
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.SeismicGapShade
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 
 private val DashedGridEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
 
@@ -60,18 +48,19 @@ fun TraceRowItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val laneBg = if (index % 2 == 0) ObservatoryBg else Color(0xFF090E16)
+    val palette = MaterialTheme.observatoryPalette
+    val laneBg = if (index % 2 == 0) palette.bg else palette.altLaneBg
     val traceColor = when {
-        trace.isTriggered -> SeismicAmber
-        index % 3 == 0 -> SeismicCyan
-        index % 3 == 1 -> Color(0xFF38BDF8)
-        else -> SeismicEmerald
+        trace.isTriggered -> palette.amber
+        index % 3 == 0 -> palette.cyan
+        index % 3 == 1 -> palette.blue
+        else -> palette.emerald
     }
     val latencyColor = when {
-        trace.feedLatencyMs < 0L -> TextMuted
-        trace.feedLatencyMs <= 3_500L -> SeismicEmerald
-        trace.feedLatencyMs <= 10_000L -> SeismicAmber
-        else -> SeismicCoral
+        trace.feedLatencyMs < 0L -> palette.textMuted
+        trace.feedLatencyMs <= 3_500L -> palette.emerald
+        trace.feedLatencyMs <= 10_000L -> palette.amber
+        else -> palette.coral
     }
 
     Row(
@@ -79,7 +68,7 @@ fun TraceRowItem(
             .fillMaxWidth()
             .height(rowHeight)
             .background(laneBg)
-            .border(0.5.dp, ObservatoryGridLine)
+            .border(0.5.dp, palette.gridLine)
             .clickable(onClick = onClick)
             .testTag("trace_row_${trace.streamKey.id}"),
         verticalAlignment = Alignment.CenterVertically
@@ -90,9 +79,9 @@ fun TraceRowItem(
                 .width(stationRailWidth)
                 .fillMaxHeight()
                 .background(
-                    if (trace.isTriggered) Color(0xFF23170B) else ObservatorySurface
+                    if (trace.isTriggered) palette.triggeredRailBg else palette.surface
                 )
-                .border(0.5.dp, ObservatoryBorder)
+                .border(0.5.dp, palette.border)
                 .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -104,7 +93,7 @@ fun TraceRowItem(
                 Text(
                     text = "${trace.streamKey.network}.${trace.streamKey.station}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
+                    color = palette.textPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -132,7 +121,7 @@ fun TraceRowItem(
                 Text(
                     text = srText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
+                    color = palette.textMuted,
                     fontSize = 9.sp
                 )
                 Text(
@@ -152,7 +141,7 @@ fun TraceRowItem(
                 Text(
                     text = if (trace.packetCount > 0) "±${trace.peakCounts}" else "Wait...",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     fontSize = 9.sp,
                     maxLines = 1
                 )
@@ -160,13 +149,13 @@ fun TraceRowItem(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(3.dp))
-                            .background(SeismicCoral.copy(alpha = 0.25f))
+                            .background(palette.coral.copy(alpha = 0.25f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "TRIG",
                             style = MaterialTheme.typography.labelSmall,
-                            color = SeismicCoral,
+                            color = palette.coral,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -189,7 +178,7 @@ fun TraceRowItem(
 
                 // Zero baseline
                 drawLine(
-                    color = ObservatoryGridLine,
+                    color = palette.gridLine,
                     start = Offset(0f, midY),
                     end = Offset(w, midY),
                     strokeWidth = 1f
@@ -202,7 +191,7 @@ fun TraceRowItem(
                 while (t <= windowEndMs) {
                     val x = ((t - windowStartMs).toFloat() / spanMs.toFloat()) * w
                     drawLine(
-                        color = ObservatoryGridLine,
+                        color = palette.gridLine,
                         start = Offset(x, 0f),
                         end = Offset(x, h),
                         strokeWidth = 1f,
@@ -243,7 +232,7 @@ fun TraceRowItem(
                         // Shade internal missing-packet gaps cleanly (scrttv gap indicator)
                         if (i in firstValid until lastValid) {
                             drawRect(
-                                color = SeismicGapShade,
+                                color = palette.gapShade,
                                 topLeft = Offset(i * bucketWidth, 0f),
                                 size = Size(bucketWidth + 0.5f, h)
                             )
@@ -294,7 +283,7 @@ fun TraceRowItem(
                 Text(
                     text = "Menunggu paket MiniSEED ${trace.streamKey.shortLabel}...",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
+                    color = palette.textMuted,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .padding(start = 12.dp)

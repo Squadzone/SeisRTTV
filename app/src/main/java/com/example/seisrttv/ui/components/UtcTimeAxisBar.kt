@@ -27,12 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.JetBrainsMonoFamily
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicAmber
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 
 /**
  * Synchronized UTC time axis ruler aligned directly above the scrttv trace canvases.
@@ -45,12 +40,13 @@ fun UtcTimeAxisBar(
     isLiveFollowing: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val palette = MaterialTheme.observatoryPalette
     val textMeasurer: TextMeasurer = rememberTextMeasurer()
-    val labelStyle = remember {
+    val labelStyle = remember(palette.textSecondary) {
         TextStyle(
             fontFamily = JetBrainsMonoFamily,
             fontSize = 10.sp,
-            color = TextSecondary
+            color = palette.textSecondary
         )
     }
 
@@ -58,8 +54,8 @@ fun UtcTimeAxisBar(
         modifier = modifier
             .fillMaxWidth()
             .height(26.dp)
-            .background(ObservatorySurfaceElevated)
-            .border(0.5.dp, ObservatoryBorder),
+            .background(palette.surfaceElevated)
+            .border(0.5.dp, palette.border),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -72,7 +68,7 @@ fun UtcTimeAxisBar(
             Text(
                 text = if (isLiveFollowing) "STASIUN • UTC" else "INSPEKSI",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isLiveFollowing) SeismicCyan else SeismicAmber,
+                color = if (isLiveFollowing) palette.cyan else palette.amber,
                 fontSize = 9.sp
             )
         }
@@ -92,7 +88,7 @@ fun UtcTimeAxisBar(
                 val fraction = (t - windowStartMs).toFloat() / spanMs.toFloat()
                 val x = fraction * size.width
                 drawLine(
-                    color = Color(0xFF475569),
+                    color = palette.tickLine,
                     start = Offset(x, size.height - 6.dp.toPx()),
                     end = Offset(x, size.height),
                     strokeWidth = 1.dp.toPx()
@@ -114,7 +110,7 @@ fun UtcTimeAxisBar(
 
             // Live edge marker
             drawLine(
-                color = if (isLiveFollowing) SeismicCyan else SeismicAmber,
+                color = if (isLiveFollowing) palette.cyan else palette.amber,
                 start = Offset(size.width - 1.dp.toPx(), 0f),
                 end = Offset(size.width - 1.dp.toPx(), size.height),
                 strokeWidth = 2.dp.toPx()

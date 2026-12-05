@@ -67,16 +67,7 @@ import com.example.seisrttv.data.model.StationCatalogEntry
 import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.ui.CatalogUiState
 import com.example.seisrttv.ui.InventoryImportUiState
-import com.example.ui.theme.ObservatoryBg
-import com.example.ui.theme.ObservatoryBorder
-import com.example.ui.theme.ObservatorySurface
-import com.example.ui.theme.ObservatorySurfaceElevated
-import com.example.ui.theme.SeismicCoral
-import com.example.ui.theme.SeismicCyan
-import com.example.ui.theme.SeismicEmerald
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.observatoryPalette
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -93,6 +84,7 @@ fun ServerConfigSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val palette = MaterialTheme.observatoryPalette
 
     var host by remember { mutableStateOf(currentHost) }
     var portText by remember { mutableStateOf(currentPort?.toString() ?: "") }
@@ -120,8 +112,8 @@ fun ServerConfigSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObservatorySurface,
-        contentColor = TextPrimary
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
     ) {
         LazyColumn(
             modifier = Modifier
@@ -141,13 +133,13 @@ fun ServerConfigSheet(
                     Text(
                         text = "Konfigurasi SeedLink & SC3ML",
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("close_server_sheet_button")
                     ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Tutup", tint = TextSecondary)
+                        Icon(Icons.Outlined.Close, contentDescription = "Tutup", tint = palette.textSecondary)
                     }
                 }
             }
@@ -198,14 +190,14 @@ fun ServerConfigSheet(
                     Text(
                         text = "Stream Aktif (${draftStreams.size})",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     if (draftStreams.isNotEmpty()) {
                         TextButton(
                             onClick = { draftStreams.clear() },
                             modifier = Modifier.testTag("clear_draft_streams_button")
                         ) {
-                            Text("Kosongkan", color = TextMuted)
+                            Text("Kosongkan", color = palette.textMuted)
                         }
                     }
                 }
@@ -213,7 +205,7 @@ fun ServerConfigSheet(
                     Text(
                         text = "Belum ada stream dipilih. Impor file SC3ML/XML, muat dari server, atau tambah manual.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted
+                        color = palette.textMuted
                     )
                 } else {
                     FlowRow(
@@ -290,7 +282,7 @@ fun ServerConfigSheet(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.labelSmall,
-                        color = SeismicCoral,
+                        color = palette.coral,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -316,14 +308,14 @@ fun ServerConfigSheet(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = SeismicCyan
+                                color = palette.cyan
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.UploadFile,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = SeismicCyan
+                                tint = palette.cyan
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
@@ -349,14 +341,14 @@ fun ServerConfigSheet(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = SeismicCyan
+                                color = palette.cyan
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.TravelExplore,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = SeismicEmerald
+                                tint = palette.emerald
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
@@ -395,7 +387,7 @@ fun ServerConfigSheet(
                         Text(
                             text = msg,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SeismicEmerald,
+                            color = palette.emerald,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
@@ -403,7 +395,7 @@ fun ServerConfigSheet(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SeismicCoral,
+                            color = palette.coral,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
@@ -412,7 +404,7 @@ fun ServerConfigSheet(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SeismicCoral,
+                            color = palette.coral,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
@@ -449,7 +441,7 @@ fun ServerConfigSheet(
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteSweep,
                                     contentDescription = "Hapus daftar inventori XML",
-                                    tint = TextMuted
+                                    tint = palette.textMuted
                                 )
                             }
                         }
@@ -476,7 +468,7 @@ fun ServerConfigSheet(
                         },
                         modifier = Modifier.testTag("select_all_vertical_button")
                     ) {
-                        Text("Tambahkan Semua Channel Vertikal (Z)", color = SeismicCyan)
+                        Text("Tambahkan Semua Channel Vertikal (Z)", color = palette.cyan)
                     }
                 }
 
@@ -502,15 +494,15 @@ fun ServerConfigSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(ObservatorySurfaceElevated)
-                            .border(1.dp, ObservatoryBorder, RoundedCornerShape(8.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                     ) {
                         Text(
                             text = "${entry.network}.${entry.station}" +
                                 if (entry.description.isNotBlank()) " — ${entry.description}" else "",
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -527,10 +519,10 @@ fun ServerConfigSheet(
                                     modifier = Modifier
                                         .heightIn(min = 36.dp)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(if (checked) SeismicEmerald.copy(alpha = 0.16f) else ObservatoryBg)
+                                        .background(if (checked) palette.emerald.copy(alpha = 0.16f) else palette.bg)
                                         .border(
                                             1.dp,
-                                            if (checked) SeismicEmerald else ObservatoryBorder,
+                                            if (checked) palette.emerald else palette.border,
                                             RoundedCornerShape(6.dp)
                                         )
                                         .clickable {
@@ -552,7 +544,7 @@ fun ServerConfigSheet(
                                     Text(
                                         text = if (ch.location.isBlank()) ch.channel else "${ch.location}.${ch.channel}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (checked) SeismicEmerald else TextSecondary
+                                        color = if (checked) palette.emerald else palette.textSecondary
                                     )
                                 }
                             }
@@ -567,7 +559,7 @@ fun ServerConfigSheet(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
-                        color = SeismicCoral,
+                        color = palette.coral,
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
                 }
@@ -593,8 +585,8 @@ fun ServerConfigSheet(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SeismicCyan,
-                        contentColor = ObservatoryBg
+                        containerColor = palette.cyan,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
