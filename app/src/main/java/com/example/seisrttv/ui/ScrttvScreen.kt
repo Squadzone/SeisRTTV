@@ -80,7 +80,6 @@ fun ScrttvScreen(
     ) {
         TelemetryTopBar(
             uiState = uiState,
-            onToggleLive = viewModel::toggleLiveFollow,
             onToggleStreaming = viewModel::toggleStreaming,
             onOpenServerConfig = { viewModel.openServerSheet(true) },
             onToggleTheme = viewModel::toggleTheme

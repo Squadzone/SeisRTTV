@@ -57,7 +57,6 @@ import java.util.Locale
 @Composable
 fun TelemetryTopBar(
     uiState: ScrttvUiState,
-    onToggleLive: () -> Unit,
     onToggleStreaming: () -> Unit,
     onOpenServerConfig: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -139,24 +138,16 @@ fun TelemetryTopBar(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val hasStations = uiState.streams.isNotEmpty()
-
                 IconButton(
-                    onClick = onToggleLive,
-                    enabled = hasStations,
+                    onClick = onToggleTheme,
                     modifier = Modifier
                         .size(44.dp)
-                        .testTag("toggle_live_button")
+                        .testTag("theme_toggle_button")
                 ) {
-                    val iconTint = when {
-                        !hasStations -> palette.textMuted.copy(alpha = 0.35f)
-                        uiState.isLiveFollowing -> palette.cyan
-                        else -> palette.amber
-                    }
                     Icon(
-                        imageVector = if (hasStations && uiState.isLiveFollowing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (hasStations && uiState.isLiveFollowing) "Jeda gulir live" else "Lanjutkan gulir live",
-                        tint = iconTint
+                        imageVector = if (uiState.isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                        contentDescription = if (uiState.isDarkTheme) "Ganti ke Tema Terang" else "Ganti ke Tema Gelap",
+                        tint = palette.amber
                     )
                 }
                 IconButton(
@@ -169,18 +160,6 @@ fun TelemetryTopBar(
                         imageVector = Icons.Outlined.Dns,
                         contentDescription = "Pengaturan server dan stasiun SeedLink",
                         tint = palette.cyan
-                    )
-                }
-                IconButton(
-                    onClick = onToggleTheme,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("theme_toggle_button")
-                ) {
-                    Icon(
-                        imageVector = if (uiState.isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                        contentDescription = if (uiState.isDarkTheme) "Ganti ke Tema Terang" else "Ganti ke Tema Gelap",
-                        tint = palette.amber
                     )
                 }
             }
