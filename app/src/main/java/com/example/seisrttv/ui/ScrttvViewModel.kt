@@ -281,14 +281,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             matched?.let { buffers[it.id] }
         } ?: return
 
-        val targetSampleRate = if (buffer.streamKey.sampleRateHz > 0.0) buffer.streamKey.sampleRateHz else rec.sampleRateHz
-        val effectiveRecord = if (targetSampleRate > 0.0 && targetSampleRate != rec.sampleRateHz) {
-            rec.copy(sampleRateHz = targetSampleRate)
-        } else {
-            rec
-        }
-
-        buffer.appendRecord(effectiveRecord)
+        buffer.appendRecord(rec)
         packetCounter.incrementAndGet()
         recentPacketRateCounter.incrementAndGet()
         recentDecodeMicros.set(packet.decodeDurationMicros)
