@@ -241,4 +241,26 @@ class Sc3mlAndCatalogParserTest {
         assertEquals(3, partialResult.skippedCount)
         assertTrue(partialResult.warningMessage?.contains("Hapus", ignoreCase = true) == true)
     }
+
+    @Test
+    fun sc3mlParser_parsesSampleRateFromXml() {
+        val xml = """
+            <FDSNStationXML>
+              <Network code="IA">
+                <Station code="TEST">
+                  <Channel code="SHZ" sampleRate="100.0">
+                    <sampleRate>100.0</sampleRate>
+                  </Channel>
+                </Station>
+              </Network>
+            </FDSNStationXML>
+        """.trimIndent()
+
+        val parsed = Sc3mlInventoryParser.parseXmlString(xml)
+        assertEquals(1, parsed.size)
+        assertEquals(100.0, parsed[0].channels[0].sampleRateHz, 0.001)
+
+        val streamKey = Sc3mlInventoryParser.selectPreferredXmlStream(parsed[0])
+        assertEquals(100.0, streamKey?.sampleRateHz ?: 0.0, 0.001)
+    }
 }

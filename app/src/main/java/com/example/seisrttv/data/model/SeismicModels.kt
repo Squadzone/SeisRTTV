@@ -14,7 +14,8 @@ data class StreamKey(
     val network: String,
     val station: String,
     val location: String = "",
-    val channel: String = "BHZ"
+    val channel: String = "BHZ",
+    val sampleRateHz: Double = 0.0
 ) {
     val id: String
         get() = "$network.$station.$location.$channel"
@@ -112,7 +113,8 @@ data class StationCatalogEntry(
 data class ChannelCatalogEntry(
     val location: String,
     val channel: String,
-    val type: String = "D"
+    val type: String = "D",
+    val sampleRateHz: Double = 0.0
 )
 
 enum class ConnectionStatus {

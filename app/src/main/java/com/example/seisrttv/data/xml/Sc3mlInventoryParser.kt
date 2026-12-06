@@ -38,6 +38,7 @@ object Sc3mlInventoryParser {
             var currentSta = ""
             var currentStaDesc = ""
             var currentLoc = ""
+            var currentSampleRate = 0.0
             var inNetwork = false
             var inStation = false
             var inLocation = false
@@ -54,6 +55,9 @@ object Sc3mlInventoryParser {
                 val rawName = localName?.takeIf { it.isNotBlank() } ?: qName.orEmpty()
                 val tag = rawName.substringAfter(':').lowercase()
                 textBuffer.clear()
+
+                val srAttr = attr(attributes, "sampleRate", "rate", "samplesPerSecond").toDoubleOrNull() ?: 0.0
+                if (srAttr > 0.0) currentSampleRate = srAttr
 
                 when (tag) {
                     "network" -> {
@@ -77,6 +81,7 @@ object Sc3mlInventoryParser {
                     }
                     "stream", "channel" -> {
                         inChannelOrStream = true
+                        currentSampleRate = attr(attributes, "sampleRate", "rate", "samplesPerSecond").toDoubleOrNull() ?: 0.0
                         val rawCha = attr(attributes, "code", "seedname", "channelCode", "channel").uppercase()
                         val rawLocAttr = normalizeLocation(attr(attributes, "locationCode", "location"))
                         val (parsedLoc, chaCode) = if ('.' in rawCha) {
@@ -91,27 +96,28 @@ object Sc3mlInventoryParser {
 
                         if (currentNet.isNotBlank() && currentSta.isNotBlank() && chaCode.isNotBlank() && isDataType) {
                             val st = ensureStation(stationMap, currentNet, currentSta, currentStaDesc)
-                            st.channels.add(ChannelCatalogEntry(effectiveLoc, chaCode, "D"))
+                            st.channels.add(ChannelCatalogEntry(effectiveLoc, chaCode, "D", currentSampleRate))
                         }
+                    }
+                    "samplerate", "rate", "samplespersecond", "number", "description", "name" -> {
+                        currentTextTag = tag
                     }
                     "binding", "key" -> {
                         val net = attr(attributes, "networkCode", "network").ifBlank { currentNet }.uppercase()
                         val sta = attr(attributes, "stationCode", "station").ifBlank { currentSta }.uppercase()
                         val cha = attr(attributes, "channelCode", "channel").uppercase()
                         val loc = normalizeLocation(attr(attributes, "locationCode", "location"))
+                        val sr = attr(attributes, "sampleRate", "rate").toDoubleOrNull() ?: 0.0
                         if (net.isNotBlank() && sta.isNotBlank()) {
                             val st = ensureStation(stationMap, net, sta, "")
                             if (cha.isNotBlank()) {
-                                st.channels.add(ChannelCatalogEntry(loc, cha, "D"))
+                                st.channels.add(ChannelCatalogEntry(loc, cha, "D", sr))
                             } else if (st.channels.isEmpty()) {
-                                st.channels.add(ChannelCatalogEntry(loc, "BHZ", "D"))
-                                st.channels.add(ChannelCatalogEntry(loc, "HHZ", "D"))
-                                st.channels.add(ChannelCatalogEntry(loc, "SHZ", "D"))
+                                st.channels.add(ChannelCatalogEntry(loc, "BHZ", "D", sr))
+                                st.channels.add(ChannelCatalogEntry(loc, "HHZ", "D", sr))
+                                st.channels.add(ChannelCatalogEntry(loc, "SHZ", "D", sr))
                             }
                         }
-                    }
-                    "description", "name" -> {
-                        currentTextTag = tag
                     }
                 }
             }
@@ -127,6 +133,11 @@ object Sc3mlInventoryParser {
                 val tag = rawName.substringAfter(':').lowercase()
 
                 when (tag) {
+                    "samplerate", "rate", "samplespersecond", "number" -> {
+                        val v = textBuffer.toString().trim().toDoubleOrNull() ?: 0.0
+                        if (v > 0.0) currentSampleRate = v
+                        currentTextTag = null
+                    }
                     "description", "name" -> {
                         val value = textBuffer.toString().trim()
                         if (value.isNotBlank() && inStation && !inLocation && !inChannelOrStream && currentStaDesc.isBlank()) {
@@ -137,7 +148,10 @@ object Sc3mlInventoryParser {
                         }
                         currentTextTag = null
                     }
-                    "stream", "channel" -> inChannelOrStream = false
+                    "stream", "channel" -> {
+                        inChannelOrStream = false
+                        currentSampleRate = 0.0
+                    }
                     "sensorlocation", "location" -> {
                         inLocation = false
                         currentLoc = ""
@@ -146,9 +160,9 @@ object Sc3mlInventoryParser {
                         if (currentNet.isNotBlank() && currentSta.isNotBlank()) {
                             val st = stationMap["$currentNet.$currentSta"]
                             if (st != null && st.channels.isEmpty()) {
-                                st.channels.add(ChannelCatalogEntry("", "BHZ", "D"))
-                                st.channels.add(ChannelCatalogEntry("", "HHZ", "D"))
-                                st.channels.add(ChannelCatalogEntry("", "SHZ", "D"))
+                                st.channels.add(ChannelCatalogEntry("", "BHZ", "D", 0.0))
+                                st.channels.add(ChannelCatalogEntry("", "HHZ", "D", 0.0))
+                                st.channels.add(ChannelCatalogEntry("", "SHZ", "D", 0.0))
                             }
                         }
                         inStation = false
@@ -227,7 +241,8 @@ object Sc3mlInventoryParser {
                 network = entry.network,
                 station = entry.station,
                 location = ch.location,
-                channel = ch.channel
+                channel = ch.channel,
+                sampleRateHz = ch.sampleRateHz
             )
         }
     }

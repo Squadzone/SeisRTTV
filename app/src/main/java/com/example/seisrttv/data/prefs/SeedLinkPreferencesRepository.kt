@@ -179,6 +179,7 @@ class SeedLinkPreferencesRepository(private val context: Context) {
                     put("sta", s.station)
                     put("loc", s.location)
                     put("cha", s.channel)
+                    put("sr", s.sampleRateHz)
                 }
             )
         }
@@ -196,7 +197,8 @@ class SeedLinkPreferencesRepository(private val context: Context) {
                             network = obj.optString("net", ""),
                             station = obj.optString("sta", ""),
                             location = obj.optString("loc", ""),
-                            channel = obj.optString("cha", "BHZ")
+                            channel = obj.optString("cha", "BHZ"),
+                            sampleRateHz = obj.optDouble("sr", 0.0)
                         )
                     )
                 }
@@ -214,6 +216,7 @@ class SeedLinkPreferencesRepository(private val context: Context) {
                         put("loc", ch.location)
                         put("cha", ch.channel)
                         put("type", ch.type)
+                        put("sr", ch.sampleRateHz)
                     }
                 )
             }
@@ -243,7 +246,8 @@ class SeedLinkPreferencesRepository(private val context: Context) {
                                 ChannelCatalogEntry(
                                     location = chObj.optString("loc", ""),
                                     channel = chObj.optString("cha", ""),
-                                    type = chObj.optString("type", "D")
+                                    type = chObj.optString("type", "D"),
+                                    sampleRateHz = chObj.optDouble("sr", 0.0)
                                 )
                             )
                         }
