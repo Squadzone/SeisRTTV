@@ -6,6 +6,7 @@ import com.example.seisrttv.data.miniseed.MiniSeedRecord
 import com.example.seisrttv.data.model.FilterPreset
 import com.example.seisrttv.data.model.GainMode
 import com.example.seisrttv.data.model.StreamKey
+import com.example.seisrttv.data.model.TimeWindowOption
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -142,8 +143,12 @@ class MiniSeedAndBufferTest {
 
     @Test
     fun ringBuffer_preservesGapsAndAppliesFilter() {
+        assertEquals(TimeWindowOption.FIVE_MIN, TimeWindowOption.DEFAULT)
+        assertEquals("5m", TimeWindowOption.DEFAULT.label)
+        assertEquals(3, FilterPreset.entries.size)
+
         val stream = StreamKey("GE", "UGM", "", "BHZ")
-        val buffer = TraceChannelBuffer(stream, FilterPreset.RAW_DEMEAN)
+        val buffer = TraceChannelBuffer(stream, FilterPreset.NO_FILTER)
 
         val baseTime = 1_700_000_000_000L
         // First 2s segment (40 samples @ 20 Hz)
@@ -187,16 +192,28 @@ class MiniSeedAndBufferTest {
         assertTrue(state.bucketHasData[25])
         assertEquals(2L, state.packetCount)
 
-        // Switching to Butterworth P-wave filter succeeds without NaN
-        buffer.setFilterPreset(FilterPreset.BW_P_WAVE)
-        val filteredState = buffer.buildRenderState(
+        // Switching to RMHP(2)>>ITAPER(5)>>BW(3, 0.5, 8.0) succeeds without NaN
+        buffer.setFilterPreset(FilterPreset.RMHP_BW_BP)
+        val filteredBp = buffer.buildRenderState(
             windowStartMs = baseTime,
             windowEndMs = baseTime + 15_000L,
             nowUtcMs = baseTime + 16_000L,
             gainMode = GainMode.AUTO,
             numBuckets = 30
         )
-        assertTrue(filteredState.bucketMins.all { it.isFinite() })
-        assertTrue(filteredState.bucketMaxs.all { it.isFinite() })
+        assertTrue(filteredBp.bucketMins.all { it.isFinite() })
+        assertTrue(filteredBp.bucketMaxs.all { it.isFinite() })
+
+        // Switching to RMHP(2)>>ITAPER(5)>>BW_HP(3, 3) succeeds without NaN
+        buffer.setFilterPreset(FilterPreset.RMHP_BW_HP)
+        val filteredHp = buffer.buildRenderState(
+            windowStartMs = baseTime,
+            windowEndMs = baseTime + 15_000L,
+            nowUtcMs = baseTime + 16_000L,
+            gainMode = GainMode.AUTO,
+            numBuckets = 30
+        )
+        assertTrue(filteredHp.bucketMins.all { it.isFinite() })
+        assertTrue(filteredHp.bucketMaxs.all { it.isFinite() })
     }
 }

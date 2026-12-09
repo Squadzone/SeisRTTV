@@ -63,15 +63,20 @@ class SeedLinkPreferencesRepository(private val context: Context) {
         val port = prefs[Keys.PORT]?.toIntOrNull()?.takeIf { it in 1..65535 }
         val streams = prefs[Keys.STREAMS_JSON]?.let { decodeStreams(it) } ?: emptyList()
         val inventory = prefs[Keys.INVENTORY_JSON]?.let { decodeInventory(it) } ?: emptyList()
-        val filter = prefs[Keys.FILTER_PRESET]?.let {
-            runCatching { FilterPreset.valueOf(it) }.getOrNull()
-        } ?: FilterPreset.RAW_DEMEAN
+        val filter = prefs[Keys.FILTER_PRESET]?.let { raw ->
+            when (raw) {
+                "RAW_DEMEAN" -> FilterPreset.NO_FILTER
+                "BW_P_WAVE", "BW_REGIONAL" -> FilterPreset.RMHP_BW_BP
+                "HP_HIGH_FREQ" -> FilterPreset.RMHP_BW_HP
+                else -> runCatching { FilterPreset.valueOf(raw) }.getOrNull()
+            }
+        } ?: FilterPreset.NO_FILTER
         val gain = prefs[Keys.GAIN_MODE]?.let {
             runCatching { GainMode.valueOf(it) }.getOrNull()
         } ?: GainMode.AUTO
         val window = prefs[Keys.TIME_WINDOW]?.let {
             runCatching { TimeWindowOption.valueOf(it) }.getOrNull()
-        } ?: TimeWindowOption.FIVE_MIN
+        } ?: TimeWindowOption.DEFAULT
         val darkTheme = prefs[Keys.IS_DARK_THEME] ?: true
         val bgEnabled = prefs[Keys.BACKGROUND_ENABLED] ?: true
         val fgEnabled = prefs[Keys.FOREGROUND_ENABLED] ?: true

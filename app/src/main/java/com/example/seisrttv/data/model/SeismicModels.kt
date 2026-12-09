@@ -126,10 +126,9 @@ enum class ConnectionStatus {
 }
 
 enum class FilterPreset(val label: String, val shortCode: String) {
-    RAW_DEMEAN("Raw (Demean)", "RAW"),
-    BW_P_WAVE("BP 0.7–2.0 Hz", "BP 0.7-2"),
-    BW_REGIONAL("BP 0.1–1.0 Hz", "BP 0.1-1"),
-    HP_HIGH_FREQ("HP 1.0 Hz", "HP 1.0")
+    NO_FILTER("No filter", "No filter"),
+    RMHP_BW_BP("RMHP(2)>>ITAPER(5)>>BW(3, 0.5, 8.0)", "BW(3, 0.5, 8.0)"),
+    RMHP_BW_HP("RMHP(2)>>ITAPER(5)>>BW_HP(3, 3)", "BW_HP(3, 3)")
 }
 
 enum class GainMode(val label: String, val multiplier: Float) {
@@ -144,5 +143,9 @@ enum class TimeWindowOption(val label: String, val durationMs: Long) {
     ONE_MIN("1m", 60_000L),
     FIVE_MIN("5m", 300_000L),
     TEN_MIN("10m", 600_000L),
-    THIRTY_MIN("30m", 1_800_000L)
+    THIRTY_MIN("30m", 1_800_000L);
+
+    companion object {
+        val DEFAULT = FIVE_MIN
+    }
 }

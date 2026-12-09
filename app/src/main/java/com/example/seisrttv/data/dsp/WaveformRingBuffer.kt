@@ -72,7 +72,7 @@ data class TraceRenderState(
  */
 class TraceChannelBuffer(
     val streamKey: StreamKey,
-    initialFilter: FilterPreset = FilterPreset.RAW_DEMEAN
+    initialFilter: FilterPreset = FilterPreset.NO_FILTER
 ) {
     companion object {
         private const val RETENTION_MS = 35 * 60_000L

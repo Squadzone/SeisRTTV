@@ -79,7 +79,7 @@ fun OperatorControlDock(
                 selectedItem = selectedWindow,
                 onSelect = onSelectWindow,
                 testTag = "dropdown_rentang",
-                modifier = Modifier.weight(0.9f)
+                modifier = Modifier.weight(0.8f)
             )
 
             DockDropdownSelector(
@@ -91,7 +91,7 @@ fun OperatorControlDock(
                 selectedItem = selectedGain,
                 onSelect = onSelectGain,
                 testTag = "dropdown_gain",
-                modifier = Modifier.weight(0.9f)
+                modifier = Modifier.weight(0.8f)
             )
 
             DockDropdownSelector(
@@ -103,7 +103,7 @@ fun OperatorControlDock(
                 selectedItem = selectedFilter,
                 onSelect = onSelectFilter,
                 testTag = "dropdown_filter",
-                modifier = Modifier.weight(1.3f)
+                modifier = Modifier.weight(1.5f)
             )
         }
     }
