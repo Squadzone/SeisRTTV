@@ -432,18 +432,43 @@ fun ServerConfigSheet(
                                                 applyError = null
                                             }
                                         } else {
-                                            draftStreams.add(
-                                                StreamKey(
-                                                    network = stationEntry.network,
-                                                    station = stationEntry.station,
-                                                    location = chosenChannel.location,
-                                                    channel = chosenChannel.channel,
-                                                    sampleRateHz = chosenChannel.sampleRateHz
+                                            val activeStationIds = draftStreams.map { it.stationId }.distinct()
+                                            if (activeStationIds.size == 1) {
+                                                draftStreams.clear()
+                                                val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(stationEntry)
+                                                if (triaxial.size >= 2) {
+                                                    draftStreams.addAll(triaxial)
+                                                    selectedChannelByStation[stationEntry.stationId] = stationEntry.channels.firstOrNull { it.channel == triaxial.first().channel } ?: chosenChannel
+                                                    catalogNotice = String.format(Locale.US, strings.modeTriaxialActivePattern, stationEntry.station, triaxial.joinToString(", ") { it.channel })
+                                                    applyError = null
+                                                } else {
+                                                    draftStreams.add(
+                                                        StreamKey(
+                                                            network = stationEntry.network,
+                                                            station = stationEntry.station,
+                                                            location = chosenChannel.location,
+                                                            channel = chosenChannel.channel,
+                                                            sampleRateHz = chosenChannel.sampleRateHz
+                                                        )
+                                                    )
+                                                    selectedChannelByStation[stationEntry.stationId] = chosenChannel
+                                                    catalogNotice = null
+                                                    applyError = null
+                                                }
+                                            } else {
+                                                draftStreams.add(
+                                                    StreamKey(
+                                                        network = stationEntry.network,
+                                                        station = stationEntry.station,
+                                                        location = chosenChannel.location,
+                                                        channel = chosenChannel.channel,
+                                                        sampleRateHz = chosenChannel.sampleRateHz
+                                                    )
                                                 )
-                                            )
-                                            selectedChannelByStation[stationEntry.stationId] = chosenChannel
-                                            catalogNotice = null
-                                            applyError = null
+                                                selectedChannelByStation[stationEntry.stationId] = chosenChannel
+                                                catalogNotice = null
+                                                applyError = null
+                                            }
                                         }
                                     }
                                 }

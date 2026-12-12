@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -148,6 +149,26 @@ fun TraceDetailContent(
     modifier: Modifier = Modifier
 ) {
     var cursorFraction by remember(trace.streamKey.id) { mutableStateOf<Float?>(null) }
+    var zoomLevel by remember(trace.streamKey.id) { mutableFloatStateOf(1f) }
+    val displayedPoints = remember(points, zoomLevel, cursorFraction) {
+        if (points.size < 2 || zoomLevel <= 1f) {
+            points
+        } else {
+            val tStart = points.first().first
+            val tEnd = points.last().first
+            val totalSpan = (tEnd - tStart).toFloat()
+            if (totalSpan <= 0f) {
+                points
+            } else {
+                val zoomedSpan = totalSpan / zoomLevel
+                val centerTime = tStart + (cursorFraction ?: 0.5f) * totalSpan
+                val zoomedStart = (centerTime - zoomedSpan / 2f).coerceAtLeast(tStart.toFloat()).toLong()
+                val zoomedEnd = (centerTime + zoomedSpan / 2f).coerceAtMost(tEnd.toFloat()).toLong()
+                val filtered = points.filter { it.first in zoomedStart..zoomedEnd }
+                if (filtered.size >= 2) filtered else points
+            }
+        }
+    }
     val palette = MaterialTheme.observatoryPalette
     val strings = LocalAppStrings.current
 
@@ -265,6 +286,45 @@ fun TraceDetailContent(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = String.format(Locale.US, "%s %.1fx", strings.zoomLevelLabel, zoomLevel),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.cyan,
+                fontWeight = FontWeight.Bold
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = { zoomLevel = (zoomLevel - 0.5f).coerceAtLeast(1f) },
+                    enabled = zoomLevel > 1f,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(30.dp).testTag("btn_zoom_out")
+                ) {
+                    Text(strings.zoomOutLabel)
+                }
+                OutlinedButton(
+                    onClick = { zoomLevel = 1f },
+                    enabled = zoomLevel > 1f,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(30.dp).testTag("btn_zoom_reset")
+                ) {
+                    Text(strings.zoomResetLabel)
+                }
+                OutlinedButton(
+                    onClick = { zoomLevel = (zoomLevel + 0.5f).coerceAtMost(5f) },
+                    enabled = zoomLevel < 5f,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(30.dp).testTag("btn_zoom_in")
+                ) {
+                    Text(strings.zoomInLabel)
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -272,14 +332,14 @@ fun TraceDetailContent(
                 .clip(RoundedCornerShape(10.dp))
                 .background(palette.bg)
                 .border(1.dp, palette.border, RoundedCornerShape(10.dp))
-                .pointerInput(points) {
+                .pointerInput(displayedPoints) {
                     detectTapGestures { offset ->
                         if (size.width > 0) {
                             cursorFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                         }
                     }
                 }
-                .pointerInput(points) {
+                .pointerInput(displayedPoints) {
                     detectDragGestures { change, _ ->
                         change.consume()
                         if (size.width > 0) {
@@ -301,14 +361,14 @@ fun TraceDetailContent(
                     strokeWidth = 1.dp.toPx()
                 )
 
-                if (points.size >= 2) {
+                if (displayedPoints.size >= 2) {
                     var peak = 1f
-                    for (p in points) {
+                    for (p in displayedPoints) {
                         val a = abs(p.second)
                         if (a > peak) peak = a
                     }
-                    val tStart = points.first().first
-                    val tSpan = max(1L, points.last().first - tStart).toFloat()
+                    val tStart = displayedPoints.first().first
+                    val tSpan = max(1L, displayedPoints.last().first - tStart).toFloat()
                     val maxAmpPx = h * 0.44f
 
                     val path = Path()
@@ -316,8 +376,8 @@ fun TraceDetailContent(
                     var penDown = false
                     val gapThresholdMs = 3_000L
 
-                    for (i in points.indices) {
-                        val (t, v) = points[i]
+                    for (i in displayedPoints.indices) {
+                        val (t, v) = displayedPoints[i]
                         val x = ((t - tStart).toFloat() / tSpan) * w
                         val y = midY - (v / peak).coerceIn(-1f, 1f) * maxAmpPx
                         if (!penDown || (t - prevTime) > gapThresholdMs) {

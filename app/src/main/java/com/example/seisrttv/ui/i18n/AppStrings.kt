@@ -170,7 +170,11 @@ data class AppStrings(
     val minutesUnit: String,
     val modeTriaxialActivePattern: String,
     val combinedTriaxialExportNotice: String,
-    val componentSwitcherLabel: String
+    val componentSwitcherLabel: String,
+    val zoomLevelLabel: String,
+    val zoomInLabel: String,
+    val zoomOutLabel: String,
+    val zoomResetLabel: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -331,7 +335,11 @@ val IndonesianStrings = AppStrings(
     minutesUnit = "menit",
     modeTriaxialActivePattern = "Mode 1 Stasiun: 3 Komponen aktif untuk %s (%s)",
     combinedTriaxialExportNotice = "Ketiga komponen (%s) akan digabungkan ke dalam 1 berkas .mseed",
-    componentSwitcherLabel = "Pilih Komponen:"
+    componentSwitcherLabel = "Pilih Komponen:",
+    zoomLevelLabel = "Tingkat Zoom:",
+    zoomInLabel = "Zoom In (+)",
+    zoomOutLabel = "Zoom Out (-)",
+    zoomResetLabel = "Reset (1x)"
 )
 
 val EnglishStrings = AppStrings(
@@ -492,7 +500,11 @@ val EnglishStrings = AppStrings(
     minutesUnit = "min",
     modeTriaxialActivePattern = "1-Station Mode: 3 Components active for %s (%s)",
     combinedTriaxialExportNotice = "All 3 components (%s) will be bundled into 1 .mseed file",
-    componentSwitcherLabel = "Select Component:"
+    componentSwitcherLabel = "Select Component:",
+    zoomLevelLabel = "Zoom Level:",
+    zoomInLabel = "Zoom In (+)",
+    zoomOutLabel = "Zoom Out (-)",
+    zoomResetLabel = "Reset (1x)"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
