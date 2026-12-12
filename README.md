@@ -9,6 +9,7 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-blue?logo=android)](https://developer.android.com/jetpack/compose)
 [![SeedLink Protocol](https://img.shields.io/badge/SeedLink-TCP%2018000-orange)](docs/book/02_seedlink_miniseed_protocol.md)
 [![MiniSEED](https://img.shields.io/badge/MiniSEED-2.4%20Standard-cyan)](docs/book/02_seedlink_miniseed_protocol.md)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Documentation](https://img.shields.io/badge/Docs-Official%20Handbook-teal)](BOOK.md)
 
 ---
@@ -135,6 +136,6 @@ Dokumentasi teknis lengkap tersedia dalam repositori ini:
 
 ## 📄 Lisensi & Hak Cipta
 
-Dibuat dan dikembangkan oleh **Yanuar Harry**  
-Hak Cipta © Tahun 2026 • Seluruh Hak Dilindungi.  
-Dirancang untuk komunitas seismologi dan monitoring geofisika.
+Perangkat lunak ini bersifat open-source di bawah lisensi **GNU General Public License v3.0 (GPLv3)**.  
+Dibuat dan dikembangkan oleh **Yanuar Harry** © 2026.  
+Lihat berkas [LICENSE](LICENSE) untuk detail ketentuan lisensi.
