@@ -7,11 +7,18 @@ import com.example.seisrttv.data.model.StationCatalogEntry
 import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.data.xml.Sc3mlInventoryParser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
@@ -29,6 +36,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 data class SeedLinkHandshakeInfo(
     val serverVersion: String,
@@ -54,8 +64,10 @@ class SeedLinkClient {
         private const val PACKET_HEADER_BYTES = 8
         private const val MINISEED_BYTES = 512
         private const val CONNECT_TIMEOUT_MS = 8_000
-        private const val STREAM_SO_TIMEOUT_MS = 25_000
+        private const val STREAM_SO_TIMEOUT_MS = 12_000
         private const val MAX_CONSECUTIVE_TIMEOUTS = 2
+        private const val RECONNECT_OVERLAP_MS = 500L
+        private const val STALLED_SOCKET_AGE_MS = 2_500L
     }
 
     suspend fun streamRealTime(
@@ -63,16 +75,21 @@ class SeedLinkClient {
         port: Int,
         streams: List<StreamKey>,
         backfillSeconds: Int,
+        initialStationResumeTimeMs: Map<String, Long> = emptyMap(),
+        networkReconnectSignal: Flow<Unit>? = null,
         onConnecting: () -> Unit,
         onConnected: (SeedLinkHandshakeInfo) -> Unit,
         onPacket: (SeedLinkPacket) -> Unit,
         onReconnecting: (String, Long) -> Unit
     ) = withContext(Dispatchers.IO) {
         var attempt = 0
-        var lastPacketTimeMs = 0L
+        val stationLastEndTimeMs = ConcurrentHashMap<String, Long>(initialStationResumeTimeMs)
 
         while (currentCoroutineContext().isActive) {
             var socket: Socket? = null
+            var watcherJob: Job? = null
+            val wokenByNetwork = AtomicBoolean(false)
+            val lastPacketAtMs = AtomicLong(System.currentTimeMillis())
             try {
                 onConnecting()
                 socket = Socket().apply {
@@ -82,29 +99,25 @@ class SeedLinkClient {
                     soTimeout = STREAM_SO_TIMEOUT_MS
                 }
                 socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+                lastPacketAtMs.set(System.currentTimeMillis())
 
                 val input = BufferedInputStream(socket.getInputStream(), 65_536)
                 val output = socket.getOutputStream()
 
                 sendCommand(output, "HELLO")
-                val versionLine = readAsciiLine(input) ?: throw EOFException("Koneksi ditutup saat HELLO")
+                val versionLine = readAsciiLine(input) ?: throw EOFException("Connection closed during HELLO")
                 val orgLine = readAsciiLine(input) ?: ""
 
                 val byStation = streams.groupBy { it.network.uppercase() to it.station.uppercase() }
+                val stationCount = byStation.size
                 val rejectedStations = mutableListOf<String>()
                 var acceptedCount = 0
-
-                val effectiveBackfillStartMs = if (lastPacketTimeMs > 0L) {
-                    (lastPacketTimeMs - 5_000L)
-                } else {
-                    System.currentTimeMillis() - backfillSeconds * 1_000L
-                }
-                val timeArg = formatSeedLinkTime(effectiveBackfillStartMs)
+                val nowMs = System.currentTimeMillis()
 
                 for ((netSta, stationStreams) in byStation) {
                     val (net, sta) = netSta
                     sendCommand(output, "STATION $sta $net")
-                    val staResp = readAsciiLine(input) ?: throw EOFException("Koneksi ditutup saat STATION")
+                    val staResp = readAsciiLine(input) ?: throw EOFException("Connection closed during STATION")
                     if (!staResp.equals("OK", ignoreCase = true)) {
                         rejectedStations.add("$net.$sta")
                         continue
@@ -114,7 +127,7 @@ class SeedLinkClient {
                     for (stream in stationStreams) {
                         val selector = stream.seedLinkSelector
                         sendCommand(output, "SELECT $selector")
-                        val selResp = readAsciiLine(input) ?: throw EOFException("Koneksi ditutup saat SELECT")
+                        val selResp = readAsciiLine(input) ?: throw EOFException("Connection closed during SELECT")
                         if (selResp.equals("OK", ignoreCase = true)) {
                             anySelectOk = true
                             acceptedCount++
@@ -126,9 +139,17 @@ class SeedLinkClient {
                         continue
                     }
 
-                    if (backfillSeconds > 0) {
-                        sendCommand(output, "TIME $timeArg")
-                        val timeResp = readAsciiLine(input) ?: throw EOFException("Koneksi ditutup saat TIME")
+                    val stationLastEnd = stationLastEndTimeMs["$net.$sta"] ?: 0L
+                    val resumeMs = computeResumeTimeMs(
+                        stationLastEndMs = stationLastEnd,
+                        nowMs = nowMs,
+                        backfillSeconds = backfillSeconds,
+                        stationCount = stationCount
+                    )
+
+                    if (resumeMs != null) {
+                        sendCommand(output, "TIME ${formatSeedLinkTime(resumeMs)}")
+                        val timeResp = readAsciiLine(input) ?: throw EOFException("Connection closed during TIME")
                         if (!timeResp.equals("OK", ignoreCase = true)) {
                             sendCommand(output, "DATA")
                             readAsciiLine(input)
@@ -140,11 +161,28 @@ class SeedLinkClient {
                 }
 
                 if (acceptedCount == 0) {
-                    throw IllegalStateException("Tidak ada stream yang diterima oleh server SeedLink")
+                    throw IllegalStateException("No streams accepted by SeedLink server")
                 }
 
                 sendCommand(output, "END")
                 output.flush()
+                lastPacketAtMs.set(System.currentTimeMillis())
+
+                if (networkReconnectSignal != null) {
+                    val activeSock = socket
+                    val scope = CoroutineScope(currentCoroutineContext() + Job(currentCoroutineContext()[Job]))
+                    watcherJob = scope.launch {
+                        networkReconnectSignal.collect {
+                            if (System.currentTimeMillis() - lastPacketAtMs.get() > STALLED_SOCKET_AGE_MS) {
+                                wokenByNetwork.set(true)
+                                try {
+                                    activeSock.close()
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+                }
 
                 attempt = 0
                 onConnected(
@@ -159,6 +197,7 @@ class SeedLinkClient {
                 val headerBuf = ByteArray(PACKET_HEADER_BYTES)
                 val payloadBuf = ByteArray(MINISEED_BYTES)
                 var timeouts = 0
+                var burstYieldCounter = 0
 
                 while (currentCoroutineContext().isActive) {
                     try {
@@ -173,6 +212,9 @@ class SeedLinkClient {
                         continue
                     }
 
+                    val receivedAt = System.currentTimeMillis()
+                    lastPacketAtMs.set(receivedAt)
+
                     val headerStr = String(headerBuf, Charsets.US_ASCII)
                     if (headerStr.startsWith("SLINFO") || !headerStr.startsWith("SL")) {
                         continue
@@ -181,9 +223,12 @@ class SeedLinkClient {
                     val t0 = System.nanoTime()
                     val record = MiniSeedDecoder.decode(payloadBuf, MINISEED_BYTES) ?: continue
                     val decodeMicros = (System.nanoTime() - t0) / 1_000L
-                    val receivedAt = System.currentTimeMillis()
                     if (record.numSamples > 0) {
-                        lastPacketTimeMs = maxOf(lastPacketTimeMs, record.endTimeMs)
+                        val staKey = record.streamKey.stationId
+                        val prev = stationLastEndTimeMs[staKey] ?: 0L
+                        if (record.endTimeMs > prev) {
+                            stationLastEndTimeMs[staKey] = record.endTimeMs
+                        }
                     }
                     val seq = headerStr.substring(2).trim()
                     onPacket(
@@ -194,21 +239,65 @@ class SeedLinkClient {
                             decodeDurationMicros = decodeMicros
                         )
                     )
+                    if ((++burstYieldCounter and 31) == 0) {
+                        yield()
+                    }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
+                if (wokenByNetwork.get()) {
+                    attempt = 0
+                    continue
+                }
                 attempt++
                 val backoffMs = minOf(15_000L, 1_500L * (1 shl minOf(attempt - 1, 3)))
                 val message = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                 onReconnecting(message, backoffMs)
-                delay(backoffMs)
+                if (networkReconnectSignal != null) {
+                    val wokeEarly = withTimeoutOrNull(backoffMs) {
+                        networkReconnectSignal.first()
+                    }
+                    if (wokeEarly != null) {
+                        attempt = 0
+                    }
+                } else {
+                    delay(backoffMs)
+                }
             } finally {
+                watcherJob?.cancel()
                 try {
                     socket?.close()
                 } catch (_: Exception) {
                 }
             }
+        }
+    }
+
+    internal fun computeResumeTimeMs(
+        stationLastEndMs: Long,
+        nowMs: Long,
+        backfillSeconds: Int,
+        stationCount: Int = 1
+    ): Long? {
+        val catchupCapMs = when {
+            stationCount > 30 -> 15_000L
+            stationCount > 10 -> 30_000L
+            else -> 60_000L
+        }
+        val initialCapSeconds = when {
+            stationCount > 30 -> minOf(backfillSeconds, 45)
+            stationCount > 10 -> minOf(backfillSeconds, 120)
+            else -> backfillSeconds
+        }
+        return when {
+            stationLastEndMs > 0L -> {
+                val exactResume = (stationLastEndMs - RECONNECT_OVERLAP_MS).coerceAtLeast(0L)
+                val minBound = (nowMs - catchupCapMs).coerceAtLeast(0L)
+                maxOf(exactResume, minBound)
+            }
+            initialCapSeconds > 0 -> (nowMs - initialCapSeconds * 1_000L).coerceAtLeast(0L)
+            else -> null
         }
     }
 
@@ -220,17 +309,17 @@ class SeedLinkClient {
         try {
             socket = Socket().apply {
                 tcpNoDelay = true
-                soTimeout = 10_000
+                soTimeout = 15_000
             }
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
 
-            val input = BufferedInputStream(socket.getInputStream(), 32_768)
+            val input = BufferedInputStream(socket.getInputStream(), 65_536)
             val output = socket.getOutputStream()
 
             sendCommand(output, "INFO STREAMS")
             output.flush()
 
-            val xmlBuilder = StringBuilder(65_536)
+            val xmlBuilder = StringBuilder(131_072)
             val headerBuf = ByteArray(PACKET_HEADER_BYTES)
             val payloadBuf = ByteArray(MINISEED_BYTES)
 
@@ -353,7 +442,8 @@ class SeedLinkClient {
                         inStation = true
                     }
                     "stream" -> if (inStation) {
-                        val loc = (attributes.getValue("location") ?: "").trim().uppercase()
+                        val rawLoc = (attributes.getValue("location") ?: "").trim().uppercase()
+                        val loc = if (rawLoc == "--" || rawLoc == "-") "" else rawLoc
                         val seedName = (attributes.getValue("seedname")
                             ?: attributes.getValue("code") ?: "").trim().uppercase()
                         val type = (attributes.getValue("type") ?: "D").trim().uppercase()
@@ -374,6 +464,13 @@ class SeedLinkClient {
                                 station = currentStation,
                                 description = currentDesc,
                                 channels = currentChannels.distinctBy { "${it.location}.${it.channel}" }
+                                    .sortedWith(
+                                        compareBy(
+                                            { Sc3mlInventoryParser.channelPriority(it.channel) },
+                                            { it.location },
+                                            { it.channel }
+                                        )
+                                    )
                             )
                         )
                     }
@@ -402,7 +499,8 @@ class SeedLinkClient {
             val channels = mutableListOf<ChannelCatalogEntry>()
             for (chMatch in streamTagRegex.findAll(stMatch.groupValues[2])) {
                 val chAttrs = attrRegex.findAll(chMatch.groupValues[1]).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
-                val loc = (chAttrs["location"] ?: "").trim().uppercase()
+                val rawLoc = (chAttrs["location"] ?: "").trim().uppercase()
+                val loc = if (rawLoc == "--" || rawLoc == "-") "" else rawLoc
                 val seedName = (chAttrs["seedname"] ?: chAttrs["code"] ?: "").trim().uppercase()
                 val type = (chAttrs["type"] ?: "D").trim().uppercase()
                 if (seedName.isNotEmpty() && type == "D") {
@@ -416,6 +514,13 @@ class SeedLinkClient {
                         station = sta,
                         description = desc,
                         channels = channels.distinctBy { "${it.location}.${it.channel}" }
+                            .sortedWith(
+                                compareBy(
+                                    { Sc3mlInventoryParser.channelPriority(it.channel) },
+                                    { it.location },
+                                    { it.channel }
+                                )
+                            )
                     )
                 )
             }

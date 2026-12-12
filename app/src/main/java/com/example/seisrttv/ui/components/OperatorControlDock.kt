@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.seisrttv.data.model.FilterPreset
 import com.example.seisrttv.data.model.GainMode
 import com.example.seisrttv.data.model.TimeWindowOption
+import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 
 @Composable
@@ -54,6 +55,7 @@ fun OperatorControlDock(
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
+    val strings = LocalAppStrings.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -71,7 +73,7 @@ fun OperatorControlDock(
             verticalAlignment = Alignment.CenterVertically
         ) {
             DockDropdownSelector(
-                label = "RENTANG",
+                label = strings.dockWindow,
                 selectedText = selectedWindow.label,
                 accentColor = palette.cyan,
                 items = TimeWindowOption.entries,
@@ -83,7 +85,7 @@ fun OperatorControlDock(
             )
 
             DockDropdownSelector(
-                label = "GAIN",
+                label = strings.dockGain,
                 selectedText = selectedGain.label,
                 accentColor = palette.emerald,
                 items = GainMode.entries,
@@ -95,7 +97,7 @@ fun OperatorControlDock(
             )
 
             DockDropdownSelector(
-                label = "FILTER",
+                label = strings.dockFilter,
                 selectedText = selectedFilter.shortCode,
                 accentColor = palette.cyan,
                 items = FilterPreset.entries,
@@ -155,10 +157,11 @@ private fun <T> DockDropdownSelector(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            val strings = LocalAppStrings.current
             Spacer(modifier = Modifier.width(2.dp))
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
-                contentDescription = "Pilih $label",
+                contentDescription = "${strings.dockSelectPrefix} $label",
                 tint = palette.textMuted,
                 modifier = Modifier.size(18.dp)
             )

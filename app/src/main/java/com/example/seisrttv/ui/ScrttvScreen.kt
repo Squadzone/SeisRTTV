@@ -56,6 +56,7 @@ import com.example.seisrttv.ui.components.TraceDetailContent
 import com.example.seisrttv.ui.components.TraceDetailSheet
 import com.example.seisrttv.ui.components.TraceRowItem
 import com.example.seisrttv.ui.components.UtcTimeAxisBar
+import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 
 @Composable
@@ -65,6 +66,7 @@ fun ScrttvScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val palette = MaterialTheme.observatoryPalette
+    val strings = LocalAppStrings.current
 
     BackHandler(enabled = uiState.selectedTraceKey != null || uiState.showServerSheet) {
         when {
@@ -82,7 +84,8 @@ fun ScrttvScreen(
             uiState = uiState,
             onToggleStreaming = viewModel::toggleStreaming,
             onOpenServerConfig = { viewModel.openServerSheet(true) },
-            onToggleTheme = viewModel::toggleTheme
+            onToggleTheme = viewModel::toggleTheme,
+            onToggleLanguage = viewModel::toggleLanguage
         )
 
         BoxWithConstraints(
@@ -146,13 +149,13 @@ fun ScrttvScreen(
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Text(
-                                        text = "Belum Ada Stream SeedLink Aktif",
+                                        text = strings.emptyTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = palette.textPrimary,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Masukkan IP/Port SeedLink dan pilih stasiun atau impor banyak file SC3ML / Inventory XML SeisComP.",
+                                        text = strings.emptySubtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = palette.textSecondary,
                                         textAlign = TextAlign.Center
@@ -171,7 +174,7 @@ fun ScrttvScreen(
                                         Icon(Icons.Outlined.Dns, contentDescription = null)
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Konfigurasi Server & Import XML",
+                                            text = strings.emptyConfigureCta,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -234,7 +237,7 @@ fun ScrttvScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "KEMBALI KE LIVE",
+                                text = strings.backToLive,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -265,6 +268,7 @@ fun ScrttvScreen(
                             trace = selectedTrace,
                             points = detailPoints,
                             filterPreset = uiState.filterPreset,
+                            language = uiState.appLanguage,
                             canRemoveStream = true,
                             onRemoveStream = { viewModel.removeStream(key) },
                             onDismiss = { viewModel.selectTraceForDetail(null) },
@@ -293,6 +297,7 @@ fun ScrttvScreen(
                     trace = selectedTrace,
                     points = detailPoints,
                     filterPreset = uiState.filterPreset,
+                    language = uiState.appLanguage,
                     canRemoveStream = true,
                     onRemoveStream = { viewModel.removeStream(key) },
                     onDismiss = { viewModel.selectTraceForDetail(null) }
@@ -317,6 +322,10 @@ fun ScrttvScreen(
             currentStreams = uiState.streams,
             isStreaming = uiState.isStreaming,
             inventoryImportState = uiState.inventoryImportState,
+            stationCatalog = uiState.stationCatalog,
+            serverCatalogState = uiState.serverCatalogState,
+            onFetchServerCatalog = viewModel::fetchServerCatalog,
+            onClearServerCatalog = viewModel::clearServerCatalog,
             onImportXmlFiles = viewModel::importSc3mlFiles,
             onRemoveStream = viewModel::removeStream,
             onClearStreams = viewModel::clearAllStreams,

@@ -14,7 +14,10 @@ data class MiniSeedRecord(
     val numSamples: Int,
     val encoding: Int,
     val samples: IntArray,
-    val rawPayloadText: String? = null
+    val rawPayloadText: String? = null,
+    val activityFlags: Int = 0,
+    val ioAndClockFlags: Int = 0,
+    val dataQualityFlags: Int = 0
 ) {
     val endTimeMs: Long
         get() = if (sampleRateHz > 0.0 && numSamples > 0) {
@@ -92,6 +95,8 @@ object MiniSeedDecoder {
         val rateFactor = readInt16(record, 32, headerBigEndian)
         val rateMultiplier = readInt16(record, 34, headerBigEndian)
         val activityFlags = record[36].toInt() and 0xFF
+        val ioAndClockFlags = record[37].toInt() and 0xFF
+        val dataQualityFlags = record[38].toInt() and 0xFF
         val numBlockettes = record[39].toInt() and 0xFF
         val timeCorrection = readInt32(record, 40, headerBigEndian)
         val dataOffset = readUInt16(record, 44, headerBigEndian)
@@ -191,7 +196,10 @@ object MiniSeedDecoder {
             sampleRateHz = sampleRateHz,
             numSamples = samples.size,
             encoding = encoding,
-            samples = samples
+            samples = samples,
+            activityFlags = activityFlags,
+            ioAndClockFlags = ioAndClockFlags,
+            dataQualityFlags = dataQualityFlags
         )
     }
 

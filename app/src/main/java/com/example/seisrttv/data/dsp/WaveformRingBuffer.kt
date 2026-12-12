@@ -1,6 +1,7 @@
 package com.example.seisrttv.data.dsp
 
 import com.example.seisrttv.data.miniseed.MiniSeedRecord
+import com.example.seisrttv.data.model.AppLanguage
 import com.example.seisrttv.data.model.FilterPreset
 import com.example.seisrttv.data.model.GainMode
 import com.example.seisrttv.data.model.StreamKey
@@ -13,7 +14,10 @@ data class WaveSegment(
     val endTimeMs: Long,
     val sampleRateHz: Double,
     val rawSamples: IntArray,
-    var filteredSamples: FloatArray
+    var filteredSamples: FloatArray,
+    val activityFlags: Int = 0,
+    val ioAndClockFlags: Int = 0,
+    val dataQualityFlags: Int = 0
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -45,7 +49,8 @@ data class TraceRenderState(
     val staLtaRatio: Float,
     val isTriggered: Boolean,
     val packetCount: Long,
-    val lastSequence: String
+    val lastSequence: String,
+    val qualityReport: StationQualityReport = StationQualityReport()
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -54,6 +59,9 @@ data class TraceRenderState(
             lastDataEndTimeMs == other.lastDataEndTimeMs &&
             packetCount == other.packetCount &&
             halfRange == other.halfRange &&
+            qualityReport.status == other.qualityReport.status &&
+            qualityReport.shortBadge == other.qualityReport.shortBadge &&
+            qualityReport.summary == other.qualityReport.summary &&
             bucketMins.contentEquals(other.bucketMins)
     }
 
@@ -77,16 +85,22 @@ class TraceChannelBuffer(
     companion object {
         private const val RETENTION_MS = 35 * 60_000L
         private const val DEFAULT_BUCKETS = 360
+        private const val QUALITY_RECOMPUTE_INTERVAL_MS = 1_500L
     }
 
     private val lock = Any()
-    private val segments = ArrayDeque<WaveSegment>(256)
+    private val segments = ArrayList<WaveSegment>(256)
     private var activeFilter: FilterPreset = initialFilter
     private var filterChain: SeismicFilterChain? = null
     private var sampleRateHz: Double = 0.0
     private var lastEndTimeMs: Long = 0L
     private var lastSequence: String = "---"
     private var packetCount: Long = 0L
+
+    private var cachedQualityReport: StationQualityReport? = null
+    private var lastQualityEvalTimeMs: Long = 0L
+    private var lastQualityEvalLanguage: AppLanguage? = null
+    private var lastQualityPacketCount: Long = -1L
 
     fun appendRecord(record: MiniSeedRecord) {
         if (record.numSamples <= 0 || record.sampleRateHz <= 0.0) return
@@ -105,10 +119,16 @@ class TraceChannelBuffer(
                 }
             }
 
-            // Avoid duplicate records arriving on reconnect overlap
-            val tail = segments.lastOrNull()
-            if (tail != null && record.startTimeMs <= tail.startTimeMs && record.endTimeMs <= tail.endTimeMs) {
-                return
+            // Avoid duplicate records arriving on reconnect overlap (scan recent tail)
+            for (i in segments.lastIndex downTo max(0, segments.size - 16)) {
+                val existing = segments[i]
+                if (existing.startTimeMs == record.startTimeMs && existing.endTimeMs == record.endTimeMs) {
+                    return
+                }
+                if (record.startTimeMs >= existing.startTimeMs && record.endTimeMs <= existing.endTimeMs) {
+                    return
+                }
+                if (existing.endTimeMs < record.startTimeMs) break
             }
 
             val filtered = filterChain?.processInto(record.samples)
@@ -119,18 +139,21 @@ class TraceChannelBuffer(
                 endTimeMs = record.endTimeMs,
                 sampleRateHz = sr,
                 rawSamples = record.samples,
-                filteredSamples = filtered
+                filteredSamples = filtered,
+                activityFlags = record.activityFlags,
+                ioAndClockFlags = record.ioAndClockFlags,
+                dataQualityFlags = record.dataQualityFlags
             )
 
-            // Maintain chronological order if backfill packet arrives slightly out-of-order
-            if (tail == null || record.startTimeMs >= tail.startTimeMs) {
-                segments.addLast(seg)
+            // Maintain chronological order via O(k) reverse scan instead of full copy+sort
+            if (segments.isEmpty() || record.startTimeMs >= segments.last().startTimeMs) {
+                segments.add(seg)
             } else {
-                val temp = segments.toMutableList()
-                temp.add(seg)
-                temp.sortBy { it.startTimeMs }
-                segments.clear()
-                segments.addAll(temp)
+                var insertIdx = segments.size
+                while (insertIdx > 0 && segments[insertIdx - 1].startTimeMs > record.startTimeMs) {
+                    insertIdx--
+                }
+                segments.add(insertIdx, seg)
             }
 
             lastEndTimeMs = max(lastEndTimeMs, record.endTimeMs)
@@ -138,8 +161,12 @@ class TraceChannelBuffer(
             packetCount++
 
             val cutoff = lastEndTimeMs - RETENTION_MS
-            while (segments.isNotEmpty() && segments.first().endTimeMs < cutoff) {
-                segments.removeFirst()
+            var pruneCount = 0
+            while (pruneCount < segments.size && segments[pruneCount].endTimeMs < cutoff) {
+                pruneCount++
+            }
+            if (pruneCount > 0) {
+                segments.subList(0, pruneCount).clear()
             }
         }
     }
@@ -148,6 +175,7 @@ class TraceChannelBuffer(
         synchronized(lock) {
             if (activeFilter == preset) return
             activeFilter = preset
+            cachedQualityReport = null
             if (sampleRateHz <= 0.0) return
 
             val chain = SeismicFilterChain(preset, sampleRateHz)
@@ -166,12 +194,16 @@ class TraceChannelBuffer(
         }
     }
 
+    val currentLastEndTimeMs: Long
+        get() = synchronized(lock) { lastEndTimeMs }
+
     fun buildRenderState(
         windowStartMs: Long,
         windowEndMs: Long,
         nowUtcMs: Long,
         gainMode: GainMode,
-        numBuckets: Int = DEFAULT_BUCKETS
+        numBuckets: Int = DEFAULT_BUCKETS,
+        language: AppLanguage = AppLanguage.INDONESIAN
     ): TraceRenderState {
         synchronized(lock) {
             val mins = FloatArray(numBuckets) { Float.POSITIVE_INFINITY }
@@ -268,6 +300,95 @@ class TraceChannelBuffer(
 
             val latency = if (lastEndTimeMs > 0L) max(0L, nowUtcMs - lastEndTimeMs) else -1L
 
+            val needQualityRecompute = cachedQualityReport == null ||
+                lastQualityEvalLanguage != language ||
+                (packetCount > 0L) != (lastQualityPacketCount > 0L) ||
+                (nowUtcMs - lastQualityEvalTimeMs) >= QUALITY_RECOMPUTE_INTERVAL_MS
+
+            val qualityReport = if (!needQualityRecompute) {
+                cachedQualityReport!!
+            } else {
+                // Compute gap completeness and raw sensor/signal quality diagnostics
+                var firstBucket = -1
+                var lastBucket = -1
+                var validBuckets = 0
+                for (b in 0 until numBuckets) {
+                    if (hasData[b]) {
+                        if (firstBucket == -1) firstBucket = b
+                        lastBucket = b
+                        validBuckets++
+                    }
+                }
+                val expectedBuckets = if (firstBucket != -1 && lastBucket >= firstBucket) {
+                    lastBucket - firstBucket + 1
+                } else 0
+                val completenessPct = if (expectedBuckets > 0) {
+                    (validBuckets * 100f) / expectedBuckets.toFloat()
+                } else 0f
+                val internalGapPct = if (expectedBuckets > 0) {
+                    ((expectedBuckets - validBuckets) * 100f) / expectedBuckets.toFloat()
+                } else 0f
+
+                val recentRawSamples = ArrayList<Int>(2048)
+                var hasCalibrationFlag = false
+                var hasAmpSatFlag = false
+                var hasDigitizerClipFlag = false
+                var hasSpikeOrGlitchFlag = false
+                var hasTelemetrySyncFlag = false
+                var hasTimeQuestionableFlag = false
+
+                // Inspect up to latest ~3000 raw samples in the current window
+                val diagWindowStart = max(windowStartMs, windowEndMs - 60_000L)
+                val maxDiagSamples = 3_000
+                for (idx in segments.indices.reversed()) {
+                    val seg = segments[idx]
+                    if (seg.endTimeMs < diagWindowStart && recentRawSamples.isNotEmpty()) break
+                    if (seg.startTimeMs > windowEndMs) continue
+
+                    if ((seg.activityFlags and 0x01) != 0) hasCalibrationFlag = true
+                    if ((seg.dataQualityFlags and 0x01) != 0) hasAmpSatFlag = true
+                    if ((seg.dataQualityFlags and 0x02) != 0) hasDigitizerClipFlag = true
+                    if ((seg.dataQualityFlags and 0x0C) != 0) hasSpikeOrGlitchFlag = true
+                    if ((seg.dataQualityFlags and 0x20) != 0) hasTelemetrySyncFlag = true
+                    if ((seg.dataQualityFlags and 0x80) != 0) hasTimeQuestionableFlag = true
+
+                    val raw = seg.rawSamples
+                    val remaining = maxDiagSamples - recentRawSamples.size
+                    if (remaining > 0 && raw.isNotEmpty()) {
+                        val takeStart = max(0, raw.size - remaining)
+                        for (j in raw.lastIndex downTo takeStart) {
+                            recentRawSamples.add(raw[j])
+                        }
+                    }
+                    if (recentRawSamples.size >= maxDiagSamples && seg.startTimeMs < diagWindowStart) break
+                }
+                recentRawSamples.reverse()
+
+                val rawStats = SignalQualityAnalyzer.computeRawStats(
+                    samples = recentRawSamples,
+                    completenessPct = completenessPct,
+                    internalGapPct = internalGapPct,
+                    expectedBuckets = expectedBuckets,
+                    hasCalibrationFlag = hasCalibrationFlag,
+                    hasAmpSaturationFlag = hasAmpSatFlag,
+                    hasDigitizerClipFlag = hasDigitizerClipFlag,
+                    hasSpikeOrGlitchFlag = hasSpikeOrGlitchFlag,
+                    hasTelemetrySyncFlag = hasTelemetrySyncFlag,
+                    hasTimeQuestionableFlag = hasTimeQuestionableFlag
+                )
+                SignalQualityAnalyzer.analyze(
+                    packetCount = packetCount,
+                    feedLatencyMs = latency,
+                    stats = rawStats,
+                    language = language
+                ).also {
+                    cachedQualityReport = it
+                    lastQualityEvalTimeMs = nowUtcMs
+                    lastQualityEvalLanguage = language
+                    lastQualityPacketCount = packetCount
+                }
+            }
+
             return TraceRenderState(
                 streamKey = streamKey,
                 sampleRateHz = sampleRateHz,
@@ -282,7 +403,8 @@ class TraceChannelBuffer(
                 staLtaRatio = staLta,
                 isTriggered = staLta >= 3.2f && globalPeak > 25f,
                 packetCount = packetCount,
-                lastSequence = lastSequence
+                lastSequence = lastSequence,
+                qualityReport = qualityReport
             )
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,8 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.seisrttv.data.dsp.SignalHealthStatus
 import com.example.seisrttv.data.dsp.TraceRenderState
+import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
+import java.util.Locale
 
 private val DashedGridEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
 
@@ -49,7 +53,15 @@ fun TraceRowItem(
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
+    val strings = LocalAppStrings.current
     val laneBg = if (index % 2 == 0) palette.bg else palette.altLaneBg
+    val qualityStatus = trace.qualityReport.status
+    val qualityColor = when (qualityStatus) {
+        SignalHealthStatus.GOOD -> palette.emerald
+        SignalHealthStatus.WARNING -> palette.amber
+        SignalHealthStatus.CRITICAL -> palette.coral
+        SignalHealthStatus.NO_DATA -> palette.textMuted
+    }
     val traceColor = when {
         trace.isTriggered -> palette.amber
         index % 3 == 0 -> palette.cyan
@@ -73,16 +85,20 @@ fun TraceRowItem(
             .testTag("trace_row_${trace.streamKey.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left Station & Telemetry Rail (scrttv style)
+        // Left Station & Telemetry Rail (scrttv style + inline signal quality badge)
         Column(
             modifier = Modifier
                 .width(stationRailWidth)
                 .fillMaxHeight()
                 .background(
-                    if (trace.isTriggered) palette.triggeredRailBg else palette.surface
+                    when {
+                        trace.isTriggered -> palette.triggeredRailBg
+                        qualityStatus == SignalHealthStatus.CRITICAL -> palette.coral.copy(alpha = 0.12f)
+                        else -> palette.surface
+                    }
                 )
                 .border(0.5.dp, palette.border)
-                .padding(horizontal = 8.dp, vertical = 5.dp),
+                .padding(horizontal = 7.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -99,7 +115,7 @@ fun TraceRowItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Text(
                     text = trace.streamKey.channel,
                     style = MaterialTheme.typography.labelSmall,
@@ -138,28 +154,57 @@ fun TraceRowItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (trace.packetCount > 0) "±${trace.peakCounts}" else "Wait...",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary,
-                    fontSize = 9.sp,
-                    maxLines = 1
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(qualityColor.copy(alpha = 0.18f))
+                        .border(0.5.dp, qualityColor.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .testTag("quality_badge_${trace.streamKey.id}")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(qualityColor)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = trace.qualityReport.shortBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = qualityColor,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
                 if (trace.isTriggered) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(3.dp))
-                            .background(palette.coral.copy(alpha = 0.25f))
+                            .background(palette.amber.copy(alpha = 0.25f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "TRIG",
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.coral,
+                            color = palette.amber,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
+                } else {
+                    Text(
+                        text = if (trace.packetCount > 0) "±${trace.peakCounts}" else "--",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -281,7 +326,7 @@ fun TraceRowItem(
 
             if (trace.packetCount == 0L) {
                 Text(
-                    text = "Menunggu paket MiniSEED ${trace.streamKey.shortLabel}...",
+                    text = String.format(Locale.US, strings.waitingMiniSeedPattern, trace.streamKey.shortLabel),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textMuted,
                     modifier = Modifier

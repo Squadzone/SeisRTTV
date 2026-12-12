@@ -49,8 +49,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.example.seisrttv.data.model.ConnectionStatus
 import com.example.seisrttv.ui.ScrttvUiState
+import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 import java.util.Locale
 
@@ -60,9 +64,11 @@ fun TelemetryTopBar(
     onToggleStreaming: () -> Unit,
     onOpenServerConfig: () -> Unit,
     onToggleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
+    val strings = LocalAppStrings.current
     val statusColor by animateColorAsState(
         targetValue = when (uiState.connectionStatus) {
             ConnectionStatus.LIVE -> if (uiState.isLiveFollowing) palette.emerald else palette.amber
@@ -113,7 +119,7 @@ fun TelemetryTopBar(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.foundation.Image(
                             painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ic_launcher_art_1796488157710),
-                            contentDescription = "Logo SeisRTTV",
+                            contentDescription = strings.appLogoDesc,
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
@@ -137,7 +143,36 @@ fun TelemetryTopBar(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onToggleLanguage)
+                        .semantics { contentDescription = strings.toggleLanguageDesc }
+                        .testTag("language_toggle_button")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.cyan.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = uiState.appLanguage.code,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.cyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onToggleTheme,
                     modifier = Modifier
@@ -146,7 +181,7 @@ fun TelemetryTopBar(
                 ) {
                     Icon(
                         imageVector = if (uiState.isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                        contentDescription = if (uiState.isDarkTheme) "Ganti ke Tema Terang" else "Ganti ke Tema Gelap",
+                        contentDescription = if (uiState.isDarkTheme) strings.switchToLightThemeDesc else strings.switchToDarkThemeDesc,
                         tint = palette.amber
                     )
                 }
@@ -158,7 +193,7 @@ fun TelemetryTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Dns,
-                        contentDescription = "Pengaturan server dan stasiun SeedLink",
+                        contentDescription = strings.serverConfigDesc,
                         tint = palette.cyan
                     )
                 }
@@ -207,13 +242,13 @@ fun TelemetryTopBar(
                     ) {
                         Icon(
                             imageVector = if (isStreaming) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                            contentDescription = if (isStreaming) "Hentikan Streaming Real-Time" else "Mulai Streaming Real-Time",
+                            contentDescription = if (isStreaming) strings.stopStreamDesc else strings.startStreamDesc,
                             tint = toggleContent,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
+                            text = if (isStreaming) strings.stopStreamBtn else strings.startStreamBtn,
                             style = MaterialTheme.typography.labelMedium,
                             color = toggleContent,
                             fontWeight = FontWeight.Bold,
@@ -261,28 +296,28 @@ fun TelemetryTopBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TelemetryMetricCell(
-                            label = "LATENSI",
+                            label = strings.metricLatency,
                             value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
                             valueColor = latencyColor,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryDivider(color = palette.border)
                         TelemetryMetricCell(
-                            label = "DECODE",
+                            label = strings.metricDecode,
                             value = "${uiState.avgDecodeMicros}µs",
                             valueColor = palette.cyan,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryDivider(color = palette.border)
                         TelemetryMetricCell(
-                            label = "RATE",
+                            label = strings.metricRate,
                             value = String.format(Locale.US, "%.1f/s", uiState.packetsPerSec),
                             valueColor = palette.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryDivider(color = palette.border)
                         TelemetryMetricCell(
-                            label = "STREAM",
+                            label = strings.metricStream,
                             value = "${uiState.streams.size}",
                             valueColor = palette.emerald,
                             modifier = Modifier.weight(1f)
@@ -311,13 +346,13 @@ fun TelemetryTopBar(
                         ) {
                             Icon(
                                 imageVector = if (isStreaming) Icons.Filled.Stop else Icons.Filled.PlayArrow,
-                                contentDescription = if (isStreaming) "Hentikan Streaming Real-Time" else "Mulai Streaming Real-Time",
+                                contentDescription = if (isStreaming) strings.stopStreamDesc else strings.startStreamDesc,
                                 tint = toggleContent,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = if (isStreaming) "STOP STREAM" else "MULAI STREAM",
+                                text = if (isStreaming) strings.stopStreamBtn else strings.startStreamBtn,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = toggleContent,
                                 fontWeight = FontWeight.Bold,
@@ -366,28 +401,28 @@ fun TelemetryTopBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TelemetryMetricCell(
-                            label = "LATENSI",
+                            label = strings.metricLatency,
                             value = UtcTimeFormatter.formatLatency(uiState.avgFeedLatencyMs),
                             valueColor = latencyColor,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryDivider(color = palette.border)
                         TelemetryMetricCell(
-                            label = "DECODE",
+                            label = strings.metricDecode,
                             value = "${uiState.avgDecodeMicros}µs",
                             valueColor = palette.cyan,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryDivider(color = palette.border)
                         TelemetryMetricCell(
-                            label = "RATE",
+                            label = strings.metricRate,
                             value = String.format(Locale.US, "%.1f/s", uiState.packetsPerSec),
                             valueColor = palette.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryDivider(color = palette.border)
                         TelemetryMetricCell(
-                            label = "STREAM",
+                            label = strings.metricStream,
                             value = "${uiState.streams.size}",
                             valueColor = palette.emerald,
                             modifier = Modifier.weight(1f)

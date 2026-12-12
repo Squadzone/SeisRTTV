@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.seisrttv.data.model.AppLanguage
 import com.example.seisrttv.data.model.ChannelCatalogEntry
 import com.example.seisrttv.data.model.FilterPreset
 import com.example.seisrttv.data.model.GainMode
@@ -33,6 +34,7 @@ data class UserMonitorSettings(
     val gainMode: GainMode,
     val timeWindow: TimeWindowOption,
     val isDarkTheme: Boolean,
+    val appLanguage: AppLanguage,
     val backgroundEnabled: Boolean,
     val foregroundEnabled: Boolean,
     val notificationEnabled: Boolean,
@@ -52,6 +54,7 @@ class SeedLinkPreferencesRepository(private val context: Context) {
         val GAIN_MODE = stringPreferencesKey("gain_mode")
         val TIME_WINDOW = stringPreferencesKey("time_window")
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val BACKGROUND_ENABLED = booleanPreferencesKey("background_enabled")
         val FOREGROUND_ENABLED = booleanPreferencesKey("foreground_enabled")
         val NOTIFICATION_ENABLED = booleanPreferencesKey("notification_enabled")
@@ -78,6 +81,9 @@ class SeedLinkPreferencesRepository(private val context: Context) {
             runCatching { TimeWindowOption.valueOf(it) }.getOrNull()
         } ?: TimeWindowOption.DEFAULT
         val darkTheme = prefs[Keys.IS_DARK_THEME] ?: true
+        val appLanguage = prefs[Keys.APP_LANGUAGE]?.let {
+            runCatching { AppLanguage.valueOf(it) }.getOrNull()
+        } ?: AppLanguage.DEFAULT
         val bgEnabled = prefs[Keys.BACKGROUND_ENABLED] ?: true
         val fgEnabled = prefs[Keys.FOREGROUND_ENABLED] ?: true
         val notifEnabled = prefs[Keys.NOTIFICATION_ENABLED] ?: true
@@ -92,6 +98,7 @@ class SeedLinkPreferencesRepository(private val context: Context) {
             gainMode = gain,
             timeWindow = window,
             isDarkTheme = darkTheme,
+            appLanguage = appLanguage,
             backgroundEnabled = bgEnabled,
             foregroundEnabled = fgEnabled,
             notificationEnabled = notifEnabled,
@@ -153,6 +160,14 @@ class SeedLinkPreferencesRepository(private val context: Context) {
         withContext(NonCancellable) {
             writeMutex.withLock {
                 context.seedLinkDataStore.edit { it[Keys.IS_DARK_THEME] = isDark }
+            }
+        }
+    }
+
+    suspend fun saveAppLanguage(language: AppLanguage) {
+        withContext(NonCancellable) {
+            writeMutex.withLock {
+                context.seedLinkDataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
             }
         }
     }

@@ -233,6 +233,8 @@ object Sc3mlInventoryParser {
         } ?: entry.channels.firstOrNull {
             it.channel.equals("HHZ", ignoreCase = true)
         } ?: entry.channels.firstOrNull {
+            it.channel.equals("EHZ", ignoreCase = true)
+        } ?: entry.channels.firstOrNull {
             it.channel.endsWith("Z", ignoreCase = true)
         } ?: entry.channels.firstOrNull()
 
@@ -247,12 +249,13 @@ object Sc3mlInventoryParser {
         }
     }
 
-    private fun channelPriority(code: String): Int = when {
-        code == "BHZ" -> 0
-        code == "HHZ" -> 1
-        code == "SHZ" -> 2
-        code.endsWith("Z") -> 3
-        else -> 4
+    internal fun channelPriority(code: String): Int = when {
+        code.equals("SHZ", ignoreCase = true) -> 0
+        code.equals("BHZ", ignoreCase = true) -> 1
+        code.equals("HHZ", ignoreCase = true) -> 2
+        code.equals("EHZ", ignoreCase = true) -> 3
+        code.endsWith("Z", ignoreCase = true) -> 4
+        else -> 5
     }
 
     private fun ensureStation(

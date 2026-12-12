@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.seisrttv.ui.ScrttvScreen
 import com.example.seisrttv.ui.ScrttvViewModel
+import com.example.seisrttv.ui.i18n.LocalAppStrings
+import com.example.seisrttv.ui.i18n.stringsFor
 import com.example.seisrttv.ui.splash.SplashScreen
 import com.example.ui.theme.SeisRttvTheme
 
@@ -52,22 +55,24 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            SeisRttvTheme(darkTheme = uiState.isDarkTheme) {
-                var showSplash by rememberSaveable { mutableStateOf(true) }
+            CompositionLocalProvider(LocalAppStrings provides stringsFor(uiState.appLanguage)) {
+                SeisRttvTheme(darkTheme = uiState.isDarkTheme) {
+                    var showSplash by rememberSaveable { mutableStateOf(true) }
 
-                Crossfade(
-                    targetState = showSplash,
-                    label = "splash_screen_transition"
-                ) { isSplash ->
-                    if (isSplash) {
-                        SplashScreen(
-                            onSplashFinished = { showSplash = false }
-                        )
-                    } else {
-                        ScrttvScreen(
-                            viewModel = viewModel,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    Crossfade(
+                        targetState = showSplash,
+                        label = "splash_screen_transition"
+                    ) { isSplash ->
+                        if (isSplash) {
+                            SplashScreen(
+                                onSplashFinished = { showSplash = false }
+                            )
+                        } else {
+                            ScrttvScreen(
+                                viewModel = viewModel,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

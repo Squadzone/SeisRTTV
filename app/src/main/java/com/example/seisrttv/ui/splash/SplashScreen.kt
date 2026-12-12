@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 
 @Composable
@@ -64,6 +65,7 @@ fun SplashScreen(
 ) {
     val progress = remember { Animatable(0f) }
     val palette = MaterialTheme.observatoryPalette
+    val strings = LocalAppStrings.current
 
     LaunchedEffect(Unit) {
         progress.animateTo(
@@ -79,15 +81,15 @@ fun SplashScreen(
     val currentFraction = progress.value
     val percentInt = (currentFraction * 100f).toInt().coerceIn(0, 100)
 
-    val bootLog by remember(currentFraction) {
+    val bootLog by remember(currentFraction, strings) {
         derivedStateOf {
             when {
-                currentFraction < 0.20f -> "[INIT] Memuat arsitektur observatori seismik SeisRTTV..."
-                currentFraction < 0.40f -> "[BUFFER] Mengalokasikan 35-menit ring buffer zero-allocation..."
-                currentFraction < 0.60f -> "[DSP] Konfigurasi biquad filter Butterworth & STA/LTA..."
-                currentFraction < 0.80f -> "[PARSER] Menyiapkan modul XML SC3ML & MiniSEED 2.4 Steim..."
-                currentFraction < 0.95f -> "[NET] Pipeline socket TCP low-latency siap..."
-                else -> "[READY] Sistem pemantauan seismik aktif."
+                currentFraction < 0.20f -> strings.splashLogInit
+                currentFraction < 0.40f -> strings.splashLogBuffer
+                currentFraction < 0.60f -> strings.splashLogDsp
+                currentFraction < 0.80f -> strings.splashLogParser
+                currentFraction < 0.95f -> strings.splashLogNet
+                else -> strings.splashLogReady
             }
         }
     }
@@ -154,7 +156,7 @@ fun SplashScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_launcher_art_1796488157710),
-                        contentDescription = "Logo SeisRTTV",
+                        contentDescription = strings.splashLogoDesc,
                         modifier = Modifier
                             .size(76.dp)
                             .clip(CircleShape)
@@ -176,7 +178,7 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "SEISMIC WAVEFORM OBSERVATORY",
+                text = strings.splashSubtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.cyan,
                 fontSize = 11.sp,
@@ -212,7 +214,7 @@ fun SplashScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "MEMUAT SISTEM",
+                        text = strings.splashLoadingSystem,
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
                         fontSize = 10.sp
@@ -269,14 +271,14 @@ fun SplashScreen(
                 .padding(horizontal = 24.dp, vertical = 18.dp)
         ) {
             Text(
-                text = "Dibuat oleh Yanuar Harry",
+                text = strings.splashCreatedBy,
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textSecondary,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "© Tahun 2026",
+                text = strings.splashCopyright,
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textMuted,
                 textAlign = TextAlign.Center

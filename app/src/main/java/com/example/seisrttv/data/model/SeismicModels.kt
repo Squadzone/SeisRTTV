@@ -20,6 +20,9 @@ data class StreamKey(
     val id: String
         get() = "$network.$station.$location.$channel"
 
+    val stationId: String
+        get() = "${network.uppercase()}.${station.uppercase()}"
+
     val shortLabel: String
         get() = if (location.isBlank()) "$network.$station.$channel" else "$network.$station.$location.$channel"
 
@@ -27,13 +30,15 @@ data class StreamKey(
         get() = if (location.isBlank()) channel else "$location$channel"
 
     companion object {
-        const val MAX_ACTIVE_STREAMS = 40
+        const val MAX_ACTIVE_STREAMS = 60
 
         fun mergeWithMaxLimit(
             existing: List<StreamKey>,
             incoming: List<StreamKey>,
-            maxLimit: Int = MAX_ACTIVE_STREAMS
+            maxLimit: Int = MAX_ACTIVE_STREAMS,
+            language: AppLanguage = AppLanguage.INDONESIAN
         ): StreamLimitMergeResult {
+            val en = language == AppLanguage.ENGLISH
             val current = existing.distinctBy { it.id }.take(maxLimit)
             val existingIds = current.map { it.id }.toSet()
             val incomingDistinct = incoming.distinctBy { it.id }
@@ -44,7 +49,11 @@ data class StreamKey(
                     mergedStreams = current,
                     addedStreams = emptyList(),
                     skippedCount = newCandidates.size,
-                    warningMessage = "Batas maksimum $maxLimit stasiun/stream aktif sudah tercapai. Hapus stasiun yang sudah ada lebih dahulu sebelum menambahkan lagi."
+                    warningMessage = if (en) {
+                        "Maximum limit of $maxLimit active stations/streams reached. Remove existing stations before adding more."
+                    } else {
+                        "Batas maksimum $maxLimit stasiun/stream aktif sudah tercapai. Hapus stasiun yang sudah ada lebih dahulu sebelum menambahkan lagi."
+                    }
                 )
             }
 
@@ -53,7 +62,11 @@ data class StreamKey(
                     mergedStreams = current,
                     addedStreams = emptyList(),
                     skippedCount = 0,
-                    warningMessage = "File XML berisi ${incomingDistinct.size} stasiun, melebihi batas maksimum $maxLimit stasiun."
+                    warningMessage = if (en) {
+                        "XML file contains ${incomingDistinct.size} stations, exceeding the maximum limit of $maxLimit stations."
+                    } else {
+                        "File XML berisi ${incomingDistinct.size} stasiun, melebihi batas maksimum $maxLimit stasiun."
+                    }
                 )
             }
 
@@ -62,9 +75,17 @@ data class StreamKey(
                 val accepted = newCandidates.take(availableSlots)
                 val skipped = newCandidates.size - accepted.size
                 val warning = if (current.isEmpty()) {
-                    "File XML berisi ${newCandidates.size} stasiun, melebihi batas maksimum $maxLimit stasiun. Hanya $maxLimit stasiun pertama yang dimasukkan ke Stream Aktif."
+                    if (en) {
+                        "XML file contains ${newCandidates.size} stations, exceeding the $maxLimit-station limit. Only the first $maxLimit stations were added to Active Streams."
+                    } else {
+                        "File XML berisi ${newCandidates.size} stasiun, melebihi batas maksimum $maxLimit stasiun. Hanya $maxLimit stasiun pertama yang dimasukkan ke Stream Aktif."
+                    }
                 } else {
-                    "Batas maksimum $maxLimit stream aktif tercapai. Hanya $availableSlots stasiun ditambahkan ($skipped dilewati); hapus stasiun yang sudah ada lebih dahulu."
+                    if (en) {
+                        "Maximum limit of $maxLimit active streams reached. Only $availableSlots stations were added ($skipped skipped); remove existing stations first."
+                    } else {
+                        "Batas maksimum $maxLimit stream aktif tercapai. Hanya $availableSlots stasiun ditambahkan ($skipped dilewati); hapus stasiun yang sudah ada lebih dahulu."
+                    }
                 }
                 return StreamLimitMergeResult(
                     mergedStreams = current + accepted,
@@ -108,14 +129,20 @@ data class StationCatalogEntry(
     val station: String,
     val description: String,
     val channels: List<ChannelCatalogEntry>
-)
+) {
+    val stationId: String
+        get() = "${network.uppercase()}.${station.uppercase()}"
+}
 
 data class ChannelCatalogEntry(
     val location: String,
     val channel: String,
     val type: String = "D",
     val sampleRateHz: Double = 0.0
-)
+) {
+    val displayLabel: String
+        get() = if (location.isBlank()) channel else "$location.$channel"
+}
 
 enum class ConnectionStatus {
     DISCONNECTED,
@@ -147,5 +174,14 @@ enum class TimeWindowOption(val label: String, val durationMs: Long) {
 
     companion object {
         val DEFAULT = FIVE_MIN
+    }
+}
+
+enum class AppLanguage(val code: String, val displayLabel: String) {
+    INDONESIAN("ID", "Indonesia"),
+    ENGLISH("EN", "English");
+
+    companion object {
+        val DEFAULT = INDONESIAN
     }
 }

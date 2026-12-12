@@ -63,8 +63,8 @@ class Sc3mlAndCatalogParserTest {
 
         val ugm = merged.first { it.station == "UGM" }
         assertEquals("Yogyakarta", ugm.description)
-        assertEquals(4, ugm.channels.size) // BHZ, SHZ, BHN, BHE deduplicated
-        assertEquals("BHZ", ugm.channels.first().channel)
+        assertEquals(4, ugm.channels.size) // SHZ, BHZ, BHN, BHE deduplicated
+        assertEquals("SHZ", ugm.channels.first().channel)
     }
 
     @Test
@@ -201,42 +201,42 @@ class Sc3mlAndCatalogParserTest {
     }
 
     @Test
-    fun mergeWithMaxLimit_capsAt40AndWarnsWhenImportingOverLimitOrAlreadyFull() {
-        val incoming45 = (1..45).map { idx ->
+    fun mergeWithMaxLimit_capsAt60AndWarnsWhenImportingOverLimitOrAlreadyFull() {
+        val incoming65 = (1..65).map { idx ->
             com.example.seisrttv.data.model.StreamKey("IA", "ST${idx.toString().padStart(2, '0')}", "00", "SHZ")
         }
 
-        // Case 1: Empty active list, XML contains 45 (> 40)
+        // Case 1: Empty active list, XML contains 65 (> 60)
         val firstImport = com.example.seisrttv.data.model.StreamKey.mergeWithMaxLimit(
             existing = emptyList(),
-            incoming = incoming45
+            incoming = incoming65
         )
-        assertEquals(40, firstImport.mergedStreams.size)
-        assertEquals(40, firstImport.addedStreams.size)
+        assertEquals(60, firstImport.mergedStreams.size)
+        assertEquals(60, firstImport.addedStreams.size)
         assertEquals(5, firstImport.skippedCount)
-        assertTrue(firstImport.warningMessage?.contains("40") == true)
+        assertTrue(firstImport.warningMessage?.contains("60") == true)
 
-        // Case 2: Already 40 active stations, user tries to add 1 more
+        // Case 2: Already 60 active stations, user tries to add 1 more
         val extra = listOf(com.example.seisrttv.data.model.StreamKey("IA", "NEW1", "00", "SHZ"))
         val whenFull = com.example.seisrttv.data.model.StreamKey.mergeWithMaxLimit(
             existing = firstImport.mergedStreams,
             incoming = extra
         )
-        assertEquals(40, whenFull.mergedStreams.size)
+        assertEquals(60, whenFull.mergedStreams.size)
         assertEquals(0, whenFull.addedStreams.size)
         assertEquals(1, whenFull.skippedCount)
         assertTrue(whenFull.warningMessage?.contains("Hapus") == true)
 
-        // Case 3: 38 active stations, user imports 5 more -> only 2 accepted, 3 skipped, warning shown
-        val partialExisting = firstImport.mergedStreams.take(38)
-        val fiveMore = (41..45).map { idx ->
+        // Case 3: 58 active stations, user imports 5 more -> only 2 accepted, 3 skipped, warning shown
+        val partialExisting = firstImport.mergedStreams.take(58)
+        val fiveMore = (61..65).map { idx ->
             com.example.seisrttv.data.model.StreamKey("IA", "ST$idx", "00", "SHZ")
         }
         val partialResult = com.example.seisrttv.data.model.StreamKey.mergeWithMaxLimit(
             existing = partialExisting,
             incoming = fiveMore
         )
-        assertEquals(40, partialResult.mergedStreams.size)
+        assertEquals(60, partialResult.mergedStreams.size)
         assertEquals(2, partialResult.addedStreams.size)
         assertEquals(3, partialResult.skippedCount)
         assertTrue(partialResult.warningMessage?.contains("Hapus", ignoreCase = true) == true)
@@ -262,5 +262,38 @@ class Sc3mlAndCatalogParserTest {
 
         val streamKey = Sc3mlInventoryParser.selectPreferredXmlStream(parsed[0])
         assertEquals(100.0, streamKey?.sampleRateHz ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun serverInfoStreams_sortsShzAndZChannelsFirstAndFallbacksToAvailableZ() {
+        val client = SeedLinkClient()
+        val geofonLikeXml = """
+            <seedlink>
+              <station network="GE" name="SUMB" description="Sumba Indonesia">
+                <stream location="--" seedname="BHE" type="D"/>
+                <stream location="--" seedname="BHN" type="D"/>
+                <stream location="--" seedname="LHZ" type="D"/>
+                <stream location="--" seedname="BHZ" type="D"/>
+              </station>
+              <station network="IA" name="MNAI" description="Manna Bengkulu">
+                <stream location="00" seedname="SHE" type="D"/>
+                <stream location="00" seedname="SHZ" type="D"/>
+                <stream location="00" seedname="HHZ" type="D"/>
+              </station>
+            </seedlink>
+        """.trimIndent()
+
+        val parsed = client.parseSeedLinkStreamsXml(geofonLikeXml)
+        assertEquals(2, parsed.size)
+
+        val sumb = parsed.first { it.station == "SUMB" }
+        assertEquals("", sumb.channels.first().location)
+        assertEquals("BHZ", sumb.channels.first().channel)
+        assertEquals("GE.SUMB..BHZ", Sc3mlInventoryParser.selectPreferredXmlStream(sumb)?.id)
+
+        val mnai = parsed.first { it.station == "MNAI" }
+        assertEquals("00", mnai.channels.first().location)
+        assertEquals("SHZ", mnai.channels.first().channel)
+        assertEquals("IA.MNAI.00.SHZ", Sc3mlInventoryParser.selectPreferredXmlStream(mnai)?.id)
     }
 }

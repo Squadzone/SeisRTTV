@@ -1,11 +1,15 @@
 package com.example.seisrttv.ui
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.seisrttv.data.dsp.TraceChannelBuffer
 import com.example.seisrttv.data.dsp.TraceRenderState
+import com.example.seisrttv.data.model.AppLanguage
 import com.example.seisrttv.data.model.ConnectionStatus
 import com.example.seisrttv.data.model.FilterPreset
 import com.example.seisrttv.data.model.GainMode
@@ -16,11 +20,15 @@ import com.example.seisrttv.data.prefs.SeedLinkPreferencesRepository
 import com.example.seisrttv.data.seedlink.SeedLinkClient
 import com.example.seisrttv.data.seedlink.SeedLinkPacket
 import com.example.seisrttv.data.xml.Sc3mlInventoryParser
+import com.example.seisrttv.ui.i18n.AppStrings
+import com.example.seisrttv.ui.i18n.IndonesianStrings
+import com.example.seisrttv.ui.i18n.stringsFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -42,12 +52,19 @@ data class InventoryImportUiState(
     val error: String? = null
 )
 
+data class ServerCatalogUiState(
+    val isLoading: Boolean = false,
+    val stations: List<StationCatalogEntry> = emptyList(),
+    val fetchedHostPort: String? = null,
+    val error: String? = null
+)
+
 data class ScrttvUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val serverHost: String = "",
     val serverPort: Int? = null,
     val serverBanner: String = "",
-    val statusMessage: String = "Belum ada server SeedLink & stream aktif",
+    val statusMessage: String = IndonesianStrings.defaultNoServerMsg,
     val streams: List<StreamKey> = emptyList(),
     val traces: List<TraceRenderState> = emptyList(),
     val filterPreset: FilterPreset = FilterPreset.NO_FILTER,
@@ -64,7 +81,10 @@ data class ScrttvUiState(
     val selectedTraceKey: StreamKey? = null,
     val showServerSheet: Boolean = false,
     val isDarkTheme: Boolean = true,
-    val inventoryImportState: InventoryImportUiState = InventoryImportUiState()
+    val appLanguage: AppLanguage = AppLanguage.DEFAULT,
+    val inventoryImportState: InventoryImportUiState = InventoryImportUiState(),
+    val stationCatalog: Map<String, StationCatalogEntry> = emptyMap(),
+    val serverCatalogState: ServerCatalogUiState = ServerCatalogUiState()
 ) {
     val isStreaming: Boolean
         get() = connectionStatus == ConnectionStatus.CONNECTING ||
@@ -79,13 +99,62 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     private val buffers = ConcurrentHashMap<String, TraceChannelBuffer>()
     private val renderSignal = Channel<Unit>(Channel.CONFLATED)
+    private val networkReconnectSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val statePersistenceMutex = Mutex()
 
     private val _uiState = MutableStateFlow(ScrttvUiState())
     val uiState: StateFlow<ScrttvUiState> = _uiState.asStateFlow()
 
     private var streamJob: Job? = null
+    private var catalogJob: Job? = null
     private var pausedEndTimeMs: Long = System.currentTimeMillis()
+    private var xmlCatalogMap: Map<String, StationCatalogEntry> = emptyMap()
+
+    @Volatile
+    private var wasNetworkLost = false
+    @Volatile
+    private var lastAcceptedStreamCount = 0
+    @Volatile
+    private var lastRejectedStationCount = 0
+
+    private val availableNetworks = ConcurrentHashMap.newKeySet<Network>()
+    private val connectivityManager: ConnectivityManager? =
+        application.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) {
+            availableNetworks.remove(network)
+            val hasOtherNetwork = availableNetworks.isNotEmpty() || connectivityManager?.activeNetwork != null
+            if (!hasOtherNetwork) {
+                wasNetworkLost = true
+                if (_uiState.value.isStreaming) {
+                    val msg = currentStrings().networkLostReconnectingMsg
+                    _uiState.update {
+                        it.copy(
+                            connectionStatus = ConnectionStatus.RECONNECTING,
+                            statusMessage = msg
+                        )
+                    }
+                }
+            }
+        }
+
+        override fun onAvailable(network: Network) {
+            availableNetworks.add(network)
+            if (!wasNetworkLost) return
+            wasNetworkLost = false
+            if (_uiState.value.isStreaming) {
+                val msg = currentStrings().networkRestoredReconnectingMsg
+                _uiState.update {
+                    it.copy(
+                        connectionStatus = ConnectionStatus.RECONNECTING,
+                        statusMessage = msg
+                    )
+                }
+                networkReconnectSignal.tryEmit(Unit)
+            }
+        }
+    }
 
     private val packetCounter = AtomicLong(0L)
     private val recentDecodeMicros = AtomicLong(0L)
@@ -94,13 +163,20 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
     private var currentPps = 0f
 
     init {
+        runCatching {
+            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+        }
+
         viewModelScope.launch {
             val saved = prefsRepo.settingsFlow.first()
+            val s = stringsFor(saved.appLanguage)
             val cappedStreams = saved.streams.distinctBy { it.id }.take(StreamKey.MAX_ACTIVE_STREAMS)
+            val savedCatalogMap = saved.importedInventory.associateBy { it.stationId }
+            xmlCatalogMap = savedCatalogMap
             val readyMessage = if (saved.serverHost.isNotBlank() && saved.serverPort != null && cappedStreams.isNotEmpty()) {
-                "Siap (${cappedStreams.size} stream) • Tekan Mulai Streaming"
+                String.format(Locale.US, s.readyToStreamPattern, cappedStreams.size)
             } else {
-                "Belum terhubung • Konfigurasi IP/Port & Stream"
+                s.notConnectedHint
             }
             _uiState.update {
                 it.copy(
@@ -111,8 +187,10 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                     gainMode = saved.gainMode,
                     timeWindow = saved.timeWindow,
                     isDarkTheme = saved.isDarkTheme,
+                    appLanguage = saved.appLanguage,
                     connectionStatus = ConnectionStatus.DISCONNECTED,
-                    statusMessage = readyMessage
+                    statusMessage = readyMessage,
+                    stationCatalog = savedCatalogMap
                 )
             }
             rebuildBuffers(cappedStreams, saved.filterPreset)
@@ -121,6 +199,8 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
         startRenderLoop()
     }
+
+    private fun currentStrings(): AppStrings = stringsFor(_uiState.value.appLanguage)
 
     private fun rebuildBuffers(streams: List<StreamKey>, filter: FilterPreset) {
         val keepIds = streams.map { it.id }.toSet()
@@ -168,13 +248,17 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
     fun stopStreaming() {
         streamJob?.cancel()
         streamJob = null
+        wasNetworkLost = false
+        lastAcceptedStreamCount = 0
+        lastRejectedStationCount = 0
         currentPps = 0f
         recentPacketRateCounter.set(0L)
         _uiState.update {
+            val s = stringsFor(it.appLanguage)
             val stopMsg = if (it.streams.isEmpty()) {
-                "Belum ada stream aktif"
+                s.noActiveStreamsMsg
             } else {
-                "Streaming dihentikan (${it.streams.size} stream siap)"
+                String.format(Locale.US, s.streamingStoppedPattern, it.streams.size)
             }
             it.copy(
                 connectionStatus = ConnectionStatus.DISCONNECTED,
@@ -186,7 +270,9 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun startStreaming() {
         streamJob?.cancel()
+        wasNetworkLost = false
         val state = _uiState.value
+        val s = stringsFor(state.appLanguage)
 
         val host = state.serverHost.trim()
         val port = state.serverPort
@@ -196,7 +282,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.DISCONNECTED,
-                    statusMessage = "IP/Host atau Port SeedLink belum diisi"
+                    statusMessage = s.hostOrPortEmptyMsg
                 )
             }
             return
@@ -206,13 +292,13 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.DISCONNECTED,
-                    statusMessage = "Belum ada stream stasiun aktif"
+                    statusMessage = s.noActiveStationStreamsMsg
                 )
             }
             return
         }
 
-        val initialStatus = "Menghubungkan $host:$port (${streams.size} stream)..."
+        val initialStatus = String.format(Locale.US, s.connectingPattern, host, port, streams.size)
         _uiState.update {
             it.copy(
                 connectionStatus = ConnectionStatus.CONNECTING,
@@ -221,6 +307,18 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val backfillSeconds = (state.timeWindow.durationMs / 1_000L).toInt().coerceIn(60, 300)
+        val initialResumeMap = buildMap<String, Long> {
+            for (stream in streams) {
+                val lastEnd = buffers[stream.id]?.currentLastEndTimeMs ?: 0L
+                if (lastEnd > 0L) {
+                    val key = stream.stationId
+                    val prev = this[key] ?: 0L
+                    if (lastEnd > prev) {
+                        this[key] = lastEnd
+                    }
+                }
+            }
+        }
 
         streamJob = viewModelScope.launch(Dispatchers.IO) {
             seedLinkClient.streamRealTime(
@@ -228,8 +326,10 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                 port = port,
                 streams = streams,
                 backfillSeconds = backfillSeconds,
+                initialStationResumeTimeMs = initialResumeMap,
+                networkReconnectSignal = networkReconnectSignal,
                 onConnecting = {
-                    val msg = "Handshake SeedLink $host:$port..."
+                    val msg = String.format(Locale.US, currentStrings().handshakePattern, host, port)
                     _uiState.update {
                         it.copy(
                             connectionStatus = ConnectionStatus.CONNECTING,
@@ -238,10 +338,14 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 },
                 onConnected = { info ->
+                    wasNetworkLost = false
+                    lastAcceptedStreamCount = info.acceptedStreams
+                    lastRejectedStationCount = info.rejectedStations.size
+                    val str = currentStrings()
                     val rejectedNote = if (info.rejectedStations.isNotEmpty()) {
-                        " (${info.rejectedStations.size} ditolak)"
+                        String.format(Locale.US, str.rejectedStationsPattern, info.rejectedStations.size)
                     } else ""
-                    val liveMsg = "LIVE • ${info.acceptedStreams} stream aktif$rejectedNote"
+                    val liveMsg = String.format(Locale.US, str.liveStatusPattern, info.acceptedStreams, rejectedNote)
                     _uiState.update {
                         it.copy(
                             connectionStatus = ConnectionStatus.LIVE,
@@ -254,7 +358,12 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                     handleIncomingPacket(packet)
                 },
                 onReconnecting = { error, backoffMs ->
-                    val reconnectMsg = "Putus ($error) • Coba lagi ${(backoffMs / 1000)}s..."
+                    val str = currentStrings()
+                    val reconnectMsg = if (wasNetworkLost) {
+                        str.networkLostReconnectingMsg
+                    } else {
+                        String.format(Locale.US, str.reconnectingPattern, error, (backoffMs / 1000L))
+                    }
                     _uiState.update {
                         it.copy(
                             connectionStatus = ConnectionStatus.RECONNECTING,
@@ -285,7 +394,6 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         packetCounter.incrementAndGet()
         recentPacketRateCounter.incrementAndGet()
         recentDecodeMicros.set(packet.decodeDurationMicros)
-        renderSignal.trySend(Unit)
     }
 
     private fun startRenderLoop() {
@@ -317,7 +425,8 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                         windowStartMs = windowStart,
                         windowEndMs = windowEnd,
                         nowUtcMs = now,
-                        gainMode = snapshotState.gainMode
+                        gainMode = snapshotState.gainMode,
+                        language = snapshotState.appLanguage
                     )
                 }
 
@@ -345,8 +454,11 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                 buffers.keys.retainAll(validIds)
 
                 val spent = System.currentTimeMillis() - tickStart
-                val remaining = (100L - spent).coerceAtLeast(30L)
-                delay(remaining)
+                val targetPeriodMs = if (snapshotState.isStreaming && snapshotState.isLiveFollowing) 180L else 240L
+                val remaining = (targetPeriodMs - spent).coerceAtLeast(50L)
+                withTimeoutOrNull(remaining) {
+                    renderSignal.receive()
+                }
             }
         }
     }
@@ -355,6 +467,45 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         val next = !_uiState.value.isDarkTheme
         _uiState.update { it.copy(isDarkTheme = next) }
         viewModelScope.launch(NonCancellable) { prefsRepo.saveDarkTheme(next) }
+    }
+
+    fun toggleLanguage() {
+        val next = if (_uiState.value.appLanguage == AppLanguage.INDONESIAN) {
+            AppLanguage.ENGLISH
+        } else {
+            AppLanguage.INDONESIAN
+        }
+        val s = stringsFor(next)
+        _uiState.update { current ->
+            val refreshedStatus = when (current.connectionStatus) {
+                ConnectionStatus.DISCONNECTED -> if (current.serverHost.isBlank() || current.serverPort == null || current.streams.isEmpty()) {
+                    if (current.streams.isEmpty() && current.serverHost.isBlank()) s.defaultNoServerMsg else s.notConnectedHint
+                } else {
+                    String.format(Locale.US, s.readyToStreamPattern, current.streams.size)
+                }
+                ConnectionStatus.CONNECTING -> {
+                    val host = current.serverHost.ifBlank { "--" }
+                    val port = current.serverPort ?: 18000
+                    String.format(Locale.US, s.connectingPattern, host, port, current.streams.size)
+                }
+                ConnectionStatus.LIVE -> {
+                    val count = lastAcceptedStreamCount.takeIf { it > 0 } ?: current.streams.size
+                    val rej = if (lastRejectedStationCount > 0) {
+                        String.format(Locale.US, s.rejectedStationsPattern, lastRejectedStationCount)
+                    } else ""
+                    String.format(Locale.US, s.liveStatusPattern, count, rej)
+                }
+                ConnectionStatus.RECONNECTING -> s.networkLostReconnectingMsg
+                ConnectionStatus.ERROR -> current.statusMessage
+            }
+            current.copy(
+                appLanguage = next,
+                statusMessage = refreshedStatus,
+                inventoryImportState = current.inventoryImportState.copy(statusMessage = null, error = null)
+            )
+        }
+        renderSignal.trySend(Unit)
+        viewModelScope.launch(NonCancellable) { prefsRepo.saveAppLanguage(next) }
     }
 
 
@@ -442,10 +593,132 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         }
         rebuildBuffers(cleanStreams, _uiState.value.filterPreset)
         persistCurrentServerAndStreamsAsync()
+        persistActiveCatalogSubsetAsync(cleanStreams)
         renderSignal.trySend(Unit)
 
         if (startAfterApply) {
             startStreaming()
+        }
+    }
+
+    fun clearServerCatalog() {
+        catalogJob?.cancel()
+        catalogJob = null
+        _uiState.update { current ->
+            current.copy(
+                stationCatalog = xmlCatalogMap,
+                serverCatalogState = ServerCatalogUiState()
+            )
+        }
+    }
+
+    fun fetchServerCatalog(host: String, port: Int) {
+        val cleanHost = host.trim()
+        val s = currentStrings()
+        if (cleanHost.isBlank() || port !in 1..65535) {
+            _uiState.update {
+                it.copy(
+                    serverCatalogState = it.serverCatalogState.copy(
+                        isLoading = false,
+                        error = s.invalidHostOrPortForCatalog
+                    )
+                )
+            }
+            return
+        }
+
+        catalogJob?.cancel()
+        _uiState.update {
+            it.copy(
+                serverCatalogState = it.serverCatalogState.copy(
+                    isLoading = true,
+                    error = null
+                )
+            )
+        }
+
+        catalogJob = viewModelScope.launch {
+            val result = seedLinkClient.fetchStationCatalog(cleanHost, port)
+            val str = currentStrings()
+            result.onSuccess { stations ->
+                if (stations.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            serverCatalogState = ServerCatalogUiState(
+                                isLoading = false,
+                                stations = emptyList(),
+                                fetchedHostPort = "$cleanHost:$port",
+                                error = String.format(Locale.US, str.emptyServerCatalogPattern, cleanHost, port)
+                            )
+                        )
+                    }
+                } else {
+                    _uiState.update { current ->
+                        val mergedMap = mergeCatalogMap(current.stationCatalog, stations)
+                        current.copy(
+                            stationCatalog = mergedMap,
+                            serverCatalogState = ServerCatalogUiState(
+                                isLoading = false,
+                                stations = stations,
+                                fetchedHostPort = "$cleanHost:$port",
+                                error = null
+                            )
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                val msg = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+                _uiState.update {
+                    it.copy(
+                        serverCatalogState = it.serverCatalogState.copy(
+                            isLoading = false,
+                            error = String.format(Locale.US, str.failedServerCatalogPattern, cleanHost, port, msg)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun mergeCatalogMap(
+        existing: Map<String, StationCatalogEntry>,
+        incoming: List<StationCatalogEntry>
+    ): Map<String, StationCatalogEntry> {
+        if (incoming.isEmpty()) return existing
+        val out = LinkedHashMap(existing)
+        for (st in incoming) {
+            val prev = out[st.stationId]
+            if (prev == null) {
+                out[st.stationId] = st
+            } else {
+                val mergedChannels = (prev.channels + st.channels)
+                    .distinctBy { "${it.location}.${it.channel}" }
+                    .sortedWith(
+                        compareBy(
+                            { Sc3mlInventoryParser.channelPriority(it.channel) },
+                            { it.location },
+                            { it.channel }
+                        )
+                    )
+                out[st.stationId] = prev.copy(
+                    description = prev.description.ifBlank { st.description },
+                    channels = mergedChannels
+                )
+            }
+        }
+        return out
+    }
+
+    private fun persistActiveCatalogSubsetAsync(activeStreams: List<StreamKey>) {
+        val activeStationIds = activeStreams.map { it.stationId }.toSet()
+        val catalogSnapshot = _uiState.value.stationCatalog
+        if (catalogSnapshot.isEmpty() || activeStationIds.isEmpty()) return
+        val toPersist = activeStationIds.mapNotNull { catalogSnapshot[it] }
+        if (toPersist.isEmpty()) return
+        viewModelScope.launch(NonCancellable) {
+            statePersistenceMutex.withLock {
+                prefsRepo.saveImportedInventory(toPersist)
+            }
         }
     }
 
@@ -472,8 +745,9 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         } else if (wasStreaming) {
             startStreaming()
         } else {
+            val s = currentStrings()
             _uiState.update {
-                it.copy(statusMessage = "Siap ($remainingCount stream) • Tekan Mulai Streaming")
+                it.copy(statusMessage = String.format(Locale.US, s.readyToStreamPattern, remainingCount))
             }
         }
     }
@@ -507,12 +781,13 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun importSc3mlFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
+        val startStrings = currentStrings()
         _uiState.update {
             it.copy(
                 inventoryImportState = it.inventoryImportState.copy(
                     isImporting = true,
                     error = null,
-                    statusMessage = "Membaca ${uris.size} file XML..."
+                    statusMessage = String.format(Locale.US, startStrings.readingXmlPattern, uris.size)
                 )
             )
         }
@@ -541,55 +816,72 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
+            val s = currentStrings()
             val newXmlStreams = parsedStations
                 .mapNotNull { Sc3mlInventoryParser.selectPreferredXmlStream(it) }
                 .distinctBy { it.id }
 
             if (newXmlStreams.isNotEmpty()) {
+                val activeLang = _uiState.value.appLanguage
                 val mergeResult = StreamKey.mergeWithMaxLimit(
                     existing = _uiState.value.streams,
                     incoming = newXmlStreams,
-                    maxLimit = StreamKey.MAX_ACTIVE_STREAMS
+                    maxLimit = StreamKey.MAX_ACTIVE_STREAMS,
+                    language = activeLang
                 )
-                val warnNote = if (failedFiles > 0) " ($failedFiles file kosong/bukan inventori)" else ""
+                val warnNote = if (failedFiles > 0) {
+                    String.format(Locale.US, s.emptyOrInvalidXmlNotePattern, failedFiles)
+                } else ""
 
-                if (mergeResult.addedStreams.isNotEmpty()) {
-                    rebuildBuffers(mergeResult.mergedStreams, _uiState.value.filterPreset)
-                    val addedSummary = mergeResult.addedStreams.joinToString(", ") { it.shortLabel }.take(60)
-                    _uiState.update { state ->
+                xmlCatalogMap = mergeCatalogMap(xmlCatalogMap, parsedStations)
+
+                _uiState.update { state ->
+                    val mergedCatalog = mergeCatalogMap(state.stationCatalog, parsedStations)
+                    if (mergeResult.addedStreams.isNotEmpty()) {
+                        rebuildBuffers(mergeResult.mergedStreams, state.filterPreset)
+                        val addedSummary = mergeResult.addedStreams.joinToString(", ") { it.shortLabel }.take(60)
                         state.copy(
                             streams = mergeResult.mergedStreams,
+                            stationCatalog = mergedCatalog,
                             inventoryImportState = InventoryImportUiState(
                                 isImporting = false,
                                 importedStreams = mergeResult.addedStreams,
                                 importBatchId = state.inventoryImportState.importBatchId + 1L,
-                                statusMessage = "${mergeResult.addedStreams.size} stream XML ($addedSummary) ditambahkan$warnNote",
+                                statusMessage = String.format(
+                                    Locale.US,
+                                    s.addedXmlStreamsPattern,
+                                    mergeResult.addedStreams.size,
+                                    addedSummary,
+                                    warnNote
+                                ),
                                 error = mergeResult.warningMessage
                             )
                         )
-                    }
-                    persistCurrentServerAndStreamsAsync()
-                    renderSignal.trySend(Unit)
-                } else {
-                    _uiState.update { state ->
+                    } else {
                         state.copy(
+                            stationCatalog = mergedCatalog,
                             inventoryImportState = state.inventoryImportState.copy(
                                 isImporting = false,
                                 importedStreams = emptyList(),
                                 statusMessage = if (mergeResult.warningMessage == null) {
-                                    "Semua stasiun dalam file XML sudah ada di Stream Aktif$warnNote"
+                                    String.format(Locale.US, s.allXmlAlreadyActivePattern, warnNote)
                                 } else null,
                                 error = mergeResult.warningMessage
                             )
                         )
                     }
                 }
+                if (mergeResult.addedStreams.isNotEmpty()) {
+                    persistCurrentServerAndStreamsAsync()
+                    renderSignal.trySend(Unit)
+                }
+                persistActiveCatalogSubsetAsync(mergeResult.mergedStreams)
             } else {
                 _uiState.update {
                     it.copy(
                         inventoryImportState = it.inventoryImportState.copy(
                             isImporting = false,
-                            error = "Tidak ditemukan stasiun valid pada ${uris.size} file XML yang dipilih"
+                            error = String.format(Locale.US, s.noValidStationsInXmlPattern, uris.size)
                         )
                     )
                 }
@@ -599,6 +891,10 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        runCatching {
+            connectivityManager?.unregisterNetworkCallback(networkCallback)
+        }
         streamJob?.cancel()
+        catalogJob?.cancel()
     }
 }

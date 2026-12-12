@@ -26,6 +26,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.observatoryPalette
 
@@ -41,6 +42,7 @@ fun UtcTimeAxisBar(
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
+    val strings = LocalAppStrings.current
     val textMeasurer: TextMeasurer = rememberTextMeasurer()
     val labelStyle = remember(palette.textSecondary) {
         TextStyle(
@@ -66,7 +68,7 @@ fun UtcTimeAxisBar(
             contentAlignment = Alignment.CenterStart
         ) {
             Text(
-                text = if (isLiveFollowing) "STASIUN • UTC" else "INSPEKSI",
+                text = if (isLiveFollowing) strings.axisStationUtc else strings.axisInspect,
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isLiveFollowing) palette.cyan else palette.amber,
                 fontSize = 9.sp
