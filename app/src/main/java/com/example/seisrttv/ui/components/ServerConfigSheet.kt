@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -114,9 +119,9 @@ fun ServerConfigSheet(
     onConsumeImportedStreams: () -> Unit,
     onApplyConfig: (host: String, port: Int?, streams: List<StreamKey>, startAfterApply: Boolean) -> Unit,
     onStopStreaming: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isWideWindow: Boolean = false
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val palette = MaterialTheme.observatoryPalette
     val strings = LocalAppStrings.current
 
@@ -177,23 +182,20 @@ fun ServerConfigSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = palette.surface,
-        contentColor = palette.textPrimary
-    ) {
+    val sheetBody: @Composable (Modifier) -> Unit = { containerModifier ->
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = containerModifier,
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 720.dp)
+                    .widthIn(max = if (isWideWindow) 860.dp else 720.dp)
+                    .then(if (isWideWindow) Modifier.fillMaxHeight() else Modifier)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 16.dp)
+                    .padding(top = if (isWideWindow) 14.dp else 0.dp)
             ) {
                 // Header
                 Row(
@@ -276,8 +278,15 @@ fun ServerConfigSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 440.dp)
-                        .weight(1f, fill = false)
+                        .then(
+                            if (isWideWindow) {
+                                Modifier.weight(1f)
+                            } else {
+                                Modifier
+                                    .heightIn(min = 160.dp, max = 440.dp)
+                                    .weight(1f, fill = false)
+                            }
+                        )
                 ) {
                     when (selectedTab) {
                         ConfigTab.SERVER -> {
@@ -529,6 +538,37 @@ fun ServerConfigSheet(
 
                 Spacer(modifier = Modifier.height(14.dp))
             }
+        }
+    }
+
+    if (isWideWindow) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.surface,
+                contentColor = palette.textPrimary,
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.90f)
+                    .widthIn(max = 880.dp)
+                    .fillMaxHeight(0.88f)
+                    .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+            ) {
+                sheetBody(Modifier.fillMaxSize())
+            }
+        }
+    } else {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = palette.surface,
+            contentColor = palette.textPrimary
+        ) {
+            sheetBody(Modifier.fillMaxWidth())
         }
     }
 }

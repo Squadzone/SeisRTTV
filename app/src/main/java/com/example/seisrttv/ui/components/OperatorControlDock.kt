@@ -16,9 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.ViewStream
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -52,6 +57,10 @@ fun OperatorControlDock(
     onSelectWindow: (TimeWindowOption) -> Unit,
     onSelectFilter: (FilterPreset) -> Unit,
     onSelectGain: (GainMode) -> Unit,
+    showLayoutToggle: Boolean = false,
+    isGridLayout: Boolean = false,
+    onToggleGridLayout: () -> Unit = {},
+    showDesktopHints: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
@@ -64,49 +73,118 @@ fun OperatorControlDock(
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 720.dp)
+                .widthIn(max = 1080.dp)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            DockDropdownSelector(
-                label = strings.dockWindow,
-                selectedText = selectedWindow.label,
-                accentColor = palette.cyan,
-                items = TimeWindowOption.entries,
-                itemLabel = { it.label },
-                selectedItem = selectedWindow,
-                onSelect = onSelectWindow,
-                testTag = "dropdown_rentang",
-                modifier = Modifier.weight(0.8f)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DockDropdownSelector(
+                    label = strings.dockWindow,
+                    selectedText = selectedWindow.label,
+                    accentColor = palette.cyan,
+                    items = TimeWindowOption.entries,
+                    itemLabel = { it.label },
+                    selectedItem = selectedWindow,
+                    onSelect = onSelectWindow,
+                    testTag = "dropdown_rentang",
+                    modifier = Modifier.weight(0.8f)
+                )
 
-            DockDropdownSelector(
-                label = strings.dockGain,
-                selectedText = selectedGain.label,
-                accentColor = palette.emerald,
-                items = GainMode.entries,
-                itemLabel = { it.label },
-                selectedItem = selectedGain,
-                onSelect = onSelectGain,
-                testTag = "dropdown_gain",
-                modifier = Modifier.weight(0.8f)
-            )
+                DockDropdownSelector(
+                    label = strings.dockGain,
+                    selectedText = selectedGain.label,
+                    accentColor = palette.emerald,
+                    items = GainMode.entries,
+                    itemLabel = { it.label },
+                    selectedItem = selectedGain,
+                    onSelect = onSelectGain,
+                    testTag = "dropdown_gain",
+                    modifier = Modifier.weight(0.8f)
+                )
 
-            DockDropdownSelector(
-                label = strings.dockFilter,
-                selectedText = selectedFilter.shortCode,
-                accentColor = palette.cyan,
-                items = FilterPreset.entries,
-                itemLabel = { it.label },
-                selectedItem = selectedFilter,
-                onSelect = onSelectFilter,
-                testTag = "dropdown_filter",
-                modifier = Modifier.weight(1.5f)
-            )
+                DockDropdownSelector(
+                    label = strings.dockFilter,
+                    selectedText = selectedFilter.shortCode,
+                    accentColor = palette.cyan,
+                    items = FilterPreset.entries,
+                    itemLabel = { it.label },
+                    selectedItem = selectedFilter,
+                    onSelect = onSelectFilter,
+                    testTag = "dropdown_filter",
+                    modifier = Modifier.weight(1.4f)
+                )
+
+                if (showLayoutToggle) {
+                    val hoverSource = remember { MutableInteractionSource() }
+                    val isHovered by hoverSource.collectIsHoveredAsState()
+                    val activeColor = if (isGridLayout) palette.cyan else palette.textSecondary
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                when {
+                                    isGridLayout -> palette.cyan.copy(alpha = 0.14f)
+                                    isHovered -> palette.surfaceElevated
+                                    else -> palette.surfaceCard
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                if (isGridLayout || isHovered) palette.cyan.copy(alpha = 0.65f) else palette.border,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .hoverable(hoverSource)
+                            .clickable(onClick = onToggleGridLayout)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("grid_layout_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isGridLayout) Icons.Outlined.GridView else Icons.Outlined.ViewStream,
+                            contentDescription = strings.toggleLayoutDesc,
+                            tint = activeColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = strings.dockLayout,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (isGridLayout) strings.layoutGridLabel else strings.layoutListLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = activeColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showDesktopHints) {
+                Text(
+                    text = strings.desktopShortcutsHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
         }
     }
 }

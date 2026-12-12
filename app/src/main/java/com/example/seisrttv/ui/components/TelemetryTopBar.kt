@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,13 +62,16 @@ import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 import java.util.Locale
 
+import androidx.compose.runtime.remember
 @Composable
 fun TelemetryTopBar(
     uiState: ScrttvUiState,
     onToggleStreaming: () -> Unit,
     onOpenServerConfig: () -> Unit,
+    onOpenAbout: () -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
+    isCompactHeight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = MaterialTheme.observatoryPalette
@@ -96,7 +103,7 @@ fun TelemetryTopBar(
             .fillMaxWidth()
             .background(palette.surface)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = if (isCompactHeight) 4.dp else 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -195,6 +202,23 @@ fun TelemetryTopBar(
                         imageVector = Icons.Outlined.Dns,
                         contentDescription = strings.serverConfigDesc,
                         tint = palette.cyan
+                    )
+                }
+                val aboutHover = remember { MutableInteractionSource() }
+                val isAboutHovered by aboutHover.collectIsHoveredAsState()
+                IconButton(
+                    onClick = onOpenAbout,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isAboutHovered) palette.surfaceElevated else Color.Transparent)
+                        .hoverable(aboutHover)
+                        .testTag("about_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MenuBook,
+                        contentDescription = strings.aboutMenuDesc,
+                        tint = palette.emerald
                     )
                 }
             }

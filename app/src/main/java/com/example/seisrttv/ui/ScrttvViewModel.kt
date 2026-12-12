@@ -7,6 +7,8 @@ import android.net.Network
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
+import com.example.seisrttv.data.docs.BookPdfExporter
 import com.example.seisrttv.data.dsp.TraceChannelBuffer
 import com.example.seisrttv.data.dsp.TraceRenderState
 import com.example.seisrttv.data.model.AppLanguage
@@ -59,6 +61,12 @@ data class ServerCatalogUiState(
     val error: String? = null
 )
 
+data class PdfExportUiState(
+    val isExporting: Boolean = false,
+    val statusMessage: String? = null,
+    val error: String? = null
+)
+
 data class ScrttvUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val serverHost: String = "",
@@ -80,11 +88,14 @@ data class ScrttvUiState(
     val totalPackets: Long = 0L,
     val selectedTraceKey: StreamKey? = null,
     val showServerSheet: Boolean = false,
+    val showAboutSheet: Boolean = false,
+    val isGridLayoutEnabled: Boolean = false,
     val isDarkTheme: Boolean = true,
     val appLanguage: AppLanguage = AppLanguage.DEFAULT,
     val inventoryImportState: InventoryImportUiState = InventoryImportUiState(),
     val stationCatalog: Map<String, StationCatalogEntry> = emptyMap(),
-    val serverCatalogState: ServerCatalogUiState = ServerCatalogUiState()
+    val serverCatalogState: ServerCatalogUiState = ServerCatalogUiState(),
+    val pdfExportState: PdfExportUiState = PdfExportUiState()
 ) {
     val isStreaming: Boolean
         get() = connectionStatus == ConnectionStatus.CONNECTING ||
@@ -501,7 +512,8 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             current.copy(
                 appLanguage = next,
                 statusMessage = refreshedStatus,
-                inventoryImportState = current.inventoryImportState.copy(statusMessage = null, error = null)
+                inventoryImportState = current.inventoryImportState.copy(statusMessage = null, error = null),
+                pdfExportState = PdfExportUiState()
             )
         }
         renderSignal.trySend(Unit)
@@ -570,6 +582,74 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openServerSheet(open: Boolean) {
         _uiState.update { it.copy(showServerSheet = open) }
+    }
+
+    fun openAboutSheet(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                showAboutSheet = open,
+                pdfExportState = if (!open) PdfExportUiState() else it.pdfExportState
+            )
+        }
+    }
+
+    fun toggleGridLayout() {
+        _uiState.update { it.copy(isGridLayoutEnabled = !it.isGridLayoutEnabled) }
+    }
+
+    fun clearPdfExportFeedback() {
+        _uiState.update { it.copy(pdfExportState = PdfExportUiState()) }
+    }
+
+    fun exportBookPdf(uri: Uri) {
+        val activeLang = _uiState.value.appLanguage
+        val strings = stringsFor(activeLang)
+        _uiState.update {
+            it.copy(
+                pdfExportState = PdfExportUiState(
+                    isExporting = true,
+                    statusMessage = strings.exportingPdfLabel,
+                    error = null
+                )
+            )
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                BookPdfExporter.exportToUri(
+                    context = getApplication<Application>().applicationContext,
+                    uri = uri,
+                    language = activeLang,
+                    versionName = BuildConfig.VERSION_NAME
+                )
+            }
+            val latestStrings = currentStrings()
+            _uiState.update { current ->
+                result.fold(
+                    onSuccess = { pages ->
+                        current.copy(
+                            pdfExportState = PdfExportUiState(
+                                isExporting = false,
+                                statusMessage = String.format(Locale.US, latestStrings.pdfExportSuccessPattern, pages),
+                                error = null
+                            )
+                        )
+                    },
+                    onFailure = { err ->
+                        current.copy(
+                            pdfExportState = PdfExportUiState(
+                                isExporting = false,
+                                statusMessage = null,
+                                error = String.format(
+                                    Locale.US,
+                                    latestStrings.pdfExportFailedPattern,
+                                    err.message ?: err.javaClass.simpleName
+                                )
+                            )
+                        )
+                    }
+                )
+            }
+        }
     }
 
     fun applyServerConfig(host: String, port: Int?, streams: List<StreamKey>, startAfterApply: Boolean = true) {

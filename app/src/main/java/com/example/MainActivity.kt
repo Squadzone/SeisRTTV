@@ -82,6 +82,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Saat user menekan tombol Home atau aplikasi diminimalkan / ditutup, pastikan masuk mode stop streaming
-        viewModel.stopStreaming()
+        // Namun jangan hentikan streaming jika hanya terjadi resize jendela desktop atau rotasi layar
+        if (!isChangingConfigurations) {
+            viewModel.stopStreaming()
+        }
     }
 }

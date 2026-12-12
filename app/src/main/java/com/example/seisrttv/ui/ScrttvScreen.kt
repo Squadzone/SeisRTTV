@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,10 +42,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -49,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.seisrttv.ui.components.AboutBookDialog
 import com.example.seisrttv.ui.components.OperatorControlDock
 import com.example.seisrttv.ui.components.ServerConfigSheet
 import com.example.seisrttv.ui.components.TelemetryTopBar
@@ -68,66 +81,148 @@ fun ScrttvScreen(
     val palette = MaterialTheme.observatoryPalette
     val strings = LocalAppStrings.current
 
-    BackHandler(enabled = uiState.selectedTraceKey != null || uiState.showServerSheet) {
+    BackHandler(enabled = uiState.showAboutSheet || uiState.selectedTraceKey != null || uiState.showServerSheet) {
         when {
+            uiState.showAboutSheet -> viewModel.openAboutSheet(false)
             uiState.selectedTraceKey != null -> viewModel.selectTraceForDetail(null)
             uiState.showServerSheet -> viewModel.openServerSheet(false)
         }
     }
 
-    Column(
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(palette.bg)
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (keyEvent.key) {
+                    Key.Escape -> when {
+                        uiState.showAboutSheet -> {
+                            viewModel.openAboutSheet(false)
+                            true
+                        }
+                        uiState.showServerSheet -> {
+                            viewModel.openServerSheet(false)
+                            true
+                        }
+                        uiState.selectedTraceKey != null -> {
+                            viewModel.selectTraceForDetail(null)
+                            true
+                        }
+                        else -> false
+                    }
+                    Key.F1 -> {
+                        viewModel.openAboutSheet(true)
+                        true
+                    }
+                    Key.Spacebar -> if (!uiState.showAboutSheet && !uiState.showServerSheet) {
+                        viewModel.toggleStreaming()
+                        true
+                    } else false
+                    Key.DirectionLeft -> if (!uiState.showAboutSheet && !uiState.showServerSheet && uiState.traces.isNotEmpty()) {
+                        viewModel.panTimeWindowBy(-(uiState.timeWindow.durationMs / 6L).coerceAtLeast(1_000L))
+                        true
+                    } else false
+                    Key.DirectionRight -> if (!uiState.showAboutSheet && !uiState.showServerSheet && uiState.traces.isNotEmpty()) {
+                        viewModel.panTimeWindowBy((uiState.timeWindow.durationMs / 6L).coerceAtLeast(1_000L))
+                        true
+                    } else false
+                    else -> false
+                }
+            }
     ) {
-        TelemetryTopBar(
-            uiState = uiState,
-            onToggleStreaming = viewModel::toggleStreaming,
-            onOpenServerConfig = { viewModel.openServerSheet(true) },
-            onToggleTheme = viewModel::toggleTheme,
-            onToggleLanguage = viewModel::toggleLanguage
-        )
+        val isWideDialogWindow = maxWidth >= 600.dp
+        val isWideScreen = maxWidth >= 840.dp
+        val canUseGridLayout = maxWidth >= 960.dp && uiState.traces.size > 1
+        val useGridMode = canUseGridLayout && uiState.isGridLayoutEnabled
+        val isCompactHeight = maxHeight < 500.dp
+        val showDesktopHints = maxWidth >= 1000.dp && !isCompactHeight
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            val isWideScreen = maxWidth >= 840.dp
-            val selectedKey = uiState.selectedTraceKey
-            val selectedTrace = selectedKey?.let { key ->
-                uiState.traces.firstOrNull { it.streamKey.id == key.id }
-            }
-            val showSidePane = isWideScreen && selectedTrace != null
+        Column(modifier = Modifier.fillMaxSize()) {
+            TelemetryTopBar(
+                uiState = uiState,
+                onToggleStreaming = viewModel::toggleStreaming,
+                onOpenServerConfig = { viewModel.openServerSheet(true) },
+                onOpenAbout = { viewModel.openAboutSheet(true) },
+                onToggleTheme = viewModel::toggleTheme,
+                onToggleLanguage = viewModel::toggleLanguage,
+                isCompactHeight = isCompactHeight
+            )
 
-            val stationRailWidth = when {
-                maxWidth >= 600.dp -> 122.dp
-                maxWidth < 360.dp -> 86.dp
-                else -> 98.dp
-            }
-            val availableTraceAreaHeight = (maxHeight - 26.dp).coerceAtLeast(140.dp)
-            val traceCount = uiState.traces.size.coerceAtLeast(1)
-            val minRowHeight = if (maxHeight < 460.dp) 54.dp else 64.dp
-            val maxRowHeight = if (maxHeight >= 720.dp) 152.dp else 128.dp
-            val dynamicRowHeight = (availableTraceAreaHeight / traceCount).coerceIn(minRowHeight, maxRowHeight)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                val selectedKey = uiState.selectedTraceKey
+                val selectedTrace = selectedKey?.let { key ->
+                    uiState.traces.firstOrNull { it.streamKey.id == key.id }
+                }
+                val showSidePane = isWideScreen && selectedTrace != null
 
-            val density = LocalDensity.current
-            val tracePaneWidth = if (showSidePane) maxWidth * 0.62f else maxWidth
-            val traceAreaWidthPx = with(density) { (tracePaneWidth - stationRailWidth).toPx().coerceAtLeast(100f) }
+                val stationRailWidth = when {
+                    useGridMode -> 104.dp
+                    maxWidth >= 600.dp -> 122.dp
+                    maxWidth < 360.dp -> 86.dp
+                    else -> 98.dp
+                }
+                val availableTraceAreaHeight = (maxHeight - 26.dp).coerceAtLeast(140.dp)
+                val rowUnits = if (useGridMode) {
+                    ((uiState.traces.size + 1) / 2).coerceAtLeast(1)
+                } else {
+                    uiState.traces.size.coerceAtLeast(1)
+                }
+                val minRowHeight = if (maxHeight < 460.dp) 54.dp else 64.dp
+                val maxRowHeight = if (maxHeight >= 720.dp) 152.dp else 128.dp
+                val dynamicRowHeight = (availableTraceAreaHeight / rowUnits).coerceIn(minRowHeight, maxRowHeight)
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .weight(if (showSidePane) 0.62f else 1f)
-                        .fillMaxHeight()
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        UtcTimeAxisBar(
-                            stationRailWidth = stationRailWidth,
-                            windowStartMs = uiState.windowStartMs,
-                            windowEndMs = uiState.windowEndMs,
-                            isLiveFollowing = uiState.isLiveFollowing
-                        )
+                val density = LocalDensity.current
+                val tracePaneWidth = if (showSidePane) (maxWidth * 0.64f) else maxWidth
+                val singleColumnCanvasWidth = if (useGridMode) (tracePaneWidth / 2f) else tracePaneWidth
+                val traceAreaWidthPx = with(density) { (singleColumnCanvasWidth - stationRailWidth).toPx().coerceAtLeast(100f) }
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(if (showSidePane) 0.64f else 1f)
+                            .fillMaxHeight()
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (useGridMode) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    UtcTimeAxisBar(
+                                        stationRailWidth = stationRailWidth,
+                                        windowStartMs = uiState.windowStartMs,
+                                        windowEndMs = uiState.windowEndMs,
+                                        isLiveFollowing = uiState.isLiveFollowing,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    UtcTimeAxisBar(
+                                        stationRailWidth = stationRailWidth,
+                                        windowStartMs = uiState.windowStartMs,
+                                        windowEndMs = uiState.windowEndMs,
+                                        isLiveFollowing = uiState.isLiveFollowing,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            } else {
+                                UtcTimeAxisBar(
+                                    stationRailWidth = stationRailWidth,
+                                    windowStartMs = uiState.windowStartMs,
+                                    windowEndMs = uiState.windowEndMs,
+                                    isLiveFollowing = uiState.isLiveFollowing
+                                )
+                            }
 
                         if (uiState.traces.isEmpty()) {
                             Box(
@@ -178,6 +273,39 @@ fun ScrttvScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
+                                }
+                            }
+                        } else if (useGridMode) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(uiState.timeWindow, traceAreaWidthPx) {
+                                        detectHorizontalDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            val spanMs = uiState.timeWindow.durationMs
+                                            val deltaMs = (-(dragAmount / traceAreaWidthPx) * spanMs).toLong()
+                                            if (deltaMs != 0L) {
+                                                viewModel.panTimeWindowBy(deltaMs)
+                                            }
+                                        }
+                                    }
+                                    .testTag("trace_grid")
+                            ) {
+                                gridItemsIndexed(
+                                    items = uiState.traces,
+                                    key = { _, item -> item.streamKey.id }
+                                ) { index, trace ->
+                                    TraceRowItem(
+                                        trace = trace,
+                                        index = index,
+                                        stationRailWidth = stationRailWidth,
+                                        rowHeight = dynamicRowHeight,
+                                        windowStartMs = uiState.windowStartMs,
+                                        windowEndMs = uiState.windowEndMs,
+                                        onClick = { viewModel.selectTraceForDetail(trace.streamKey) }
+                                    )
                                 }
                             }
                         } else {
@@ -259,7 +387,8 @@ fun ScrttvScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .weight(0.38f)
+                            .weight(0.36f)
+                            .widthIn(max = 480.dp)
                             .fillMaxHeight()
                             .background(palette.surface)
                             .border(1.dp, palette.border)
@@ -311,7 +440,11 @@ fun ScrttvScreen(
             selectedGain = uiState.gainMode,
             onSelectWindow = viewModel::setTimeWindow,
             onSelectFilter = viewModel::setFilterPreset,
-            onSelectGain = viewModel::setGainMode
+            onSelectGain = viewModel::setGainMode,
+            showLayoutToggle = canUseGridLayout,
+            isGridLayout = uiState.isGridLayoutEnabled,
+            onToggleGridLayout = viewModel::toggleGridLayout,
+            showDesktopHints = showDesktopHints
         )
     }
 
@@ -334,7 +467,19 @@ fun ScrttvScreen(
                 viewModel.applyServerConfig(h, p, s, startAfter)
             },
             onStopStreaming = viewModel::stopStreaming,
-            onDismiss = { viewModel.openServerSheet(false) }
+            onDismiss = { viewModel.openServerSheet(false) },
+            isWideWindow = isWideDialogWindow
         )
+    }
+
+    if (uiState.showAboutSheet) {
+        AboutBookDialog(
+            language = uiState.appLanguage,
+            isWideWindow = isWideDialogWindow,
+            pdfExportState = uiState.pdfExportState,
+            onExportPdf = viewModel::exportBookPdf,
+            onDismiss = { viewModel.openAboutSheet(false) }
+        )
+    }
     }
 }

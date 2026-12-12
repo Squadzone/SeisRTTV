@@ -138,7 +138,25 @@ data class AppStrings(
     val emptyOrInvalidXmlNotePattern: String,
     val addedXmlStreamsPattern: String,
     val allXmlAlreadyActivePattern: String,
-    val noValidStationsInXmlPattern: String
+    val noValidStationsInXmlPattern: String,
+
+    // About & Book PDF + Adaptive Desktop/Tablet
+    val aboutMenuDesc: String,
+    val aboutTitle: String,
+    val aboutVersionPattern: String,
+    val aboutTechSummary: String,
+    val downloadPdfBtn: String,
+    val exportingPdfLabel: String,
+    val pdfExportSuccessPattern: String,
+    val pdfExportFailedPattern: String,
+    val pdfDefaultFileName: String,
+    val bookChaptersLabel: String,
+    val bookChapterPattern: String,
+    val dockLayout: String,
+    val layoutListLabel: String,
+    val layoutGridLabel: String,
+    val toggleLayoutDesc: String,
+    val desktopShortcutsHint: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -269,7 +287,24 @@ val IndonesianStrings = AppStrings(
     emptyOrInvalidXmlNotePattern = " (%d file kosong/bukan inventori)",
     addedXmlStreamsPattern = "%d stream XML (%s) ditambahkan%s",
     allXmlAlreadyActivePattern = "Semua stasiun dalam file XML sudah ada di Stream Aktif%s",
-    noValidStationsInXmlPattern = "Tidak ditemukan stasiun valid pada %d file XML yang dipilih"
+    noValidStationsInXmlPattern = "Tidak ditemukan stasiun valid pada %d file XML yang dipilih",
+
+    aboutMenuDesc = "Tentang Aplikasi & Buku Panduan",
+    aboutTitle = "Tentang SeisRTTV & Buku Panduan",
+    aboutVersionPattern = "Versi %s • Observatorium Seismik Portabel",
+    aboutTechSummary = "Klien telemetri SeedLink & MiniSEED 2.4 real-time hingga 60 stasiun dengan filter DSP Butterworth, diagnosis kualitas sensor, dan auto-reconnect presisi.",
+    downloadPdfBtn = "Unduh Buku PDF",
+    exportingPdfLabel = "Membuat dokumen PDF...",
+    pdfExportSuccessPattern = "Buku panduan PDF berhasil disimpan (%d halaman).",
+    pdfExportFailedPattern = "Gagal menyimpan PDF (%s).",
+    pdfDefaultFileName = "SeisRTTV_Buku_Panduan.pdf",
+    bookChaptersLabel = "Daftar Bab Panduan",
+    bookChapterPattern = "Bab %d",
+    dockLayout = "TAMPILAN",
+    layoutListLabel = "1-Kolom",
+    layoutGridLabel = "Grid 2x",
+    toggleLayoutDesc = "Ubah tata letak 1 kolom atau grid 2 kolom",
+    desktopShortcutsHint = "Pintasan: Spasi (Mulai/Stop) • ←/→ (Geser UTC) • Esc (Tutup) • F1 (Panduan)"
 )
 
 val EnglishStrings = AppStrings(
@@ -400,7 +435,24 @@ val EnglishStrings = AppStrings(
     emptyOrInvalidXmlNotePattern = " (%d empty/invalid files)",
     addedXmlStreamsPattern = "%d XML streams (%s) added%s",
     allXmlAlreadyActivePattern = "All stations in XML files are already in Active Streams%s",
-    noValidStationsInXmlPattern = "No valid stations found in %d selected XML files"
+    noValidStationsInXmlPattern = "No valid stations found in %d selected XML files",
+
+    aboutMenuDesc = "About App & User Handbook",
+    aboutTitle = "About SeisRTTV & User Handbook",
+    aboutVersionPattern = "Version %s • Portable Seismic Observatory",
+    aboutTechSummary = "Real-time SeedLink & MiniSEED 2.4 telemetry client for up to 60 stations featuring Butterworth DSP filters, sensor quality diagnostics, and precision auto-reconnect.",
+    downloadPdfBtn = "Download PDF Book",
+    exportingPdfLabel = "Generating PDF document...",
+    pdfExportSuccessPattern = "PDF handbook saved successfully (%d pages).",
+    pdfExportFailedPattern = "Failed to save PDF (%s).",
+    pdfDefaultFileName = "SeisRTTV_User_Handbook.pdf",
+    bookChaptersLabel = "Handbook Chapters",
+    bookChapterPattern = "Ch. %d",
+    dockLayout = "LAYOUT",
+    layoutListLabel = "1-Column",
+    layoutGridLabel = "2x Grid",
+    toggleLayoutDesc = "Switch between 1-column list and 2-column grid layout",
+    desktopShortcutsHint = "Shortcuts: Space (Start/Stop) • ←/→ (Pan UTC) • Esc (Close) • F1 (Handbook)"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
