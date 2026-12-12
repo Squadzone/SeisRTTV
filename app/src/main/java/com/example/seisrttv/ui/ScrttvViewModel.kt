@@ -11,6 +11,7 @@ import com.example.BuildConfig
 import com.example.seisrttv.data.docs.BookPdfExporter
 import com.example.seisrttv.data.dsp.TraceChannelBuffer
 import com.example.seisrttv.data.dsp.TraceRenderState
+import com.example.seisrttv.data.miniseed.RawMiniSeedDiskCache
 import com.example.seisrttv.data.model.AppLanguage
 import com.example.seisrttv.data.model.ConnectionStatus
 import com.example.seisrttv.data.model.FilterPreset
@@ -67,6 +68,12 @@ data class PdfExportUiState(
     val error: String? = null
 )
 
+data class MiniSeedExportUiState(
+    val isExporting: Boolean = false,
+    val statusMessage: String? = null,
+    val error: String? = null
+)
+
 data class ScrttvUiState(
     val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
     val serverHost: String = "",
@@ -95,7 +102,8 @@ data class ScrttvUiState(
     val inventoryImportState: InventoryImportUiState = InventoryImportUiState(),
     val stationCatalog: Map<String, StationCatalogEntry> = emptyMap(),
     val serverCatalogState: ServerCatalogUiState = ServerCatalogUiState(),
-    val pdfExportState: PdfExportUiState = PdfExportUiState()
+    val pdfExportState: PdfExportUiState = PdfExportUiState(),
+    val miniSeedExportState: MiniSeedExportUiState = MiniSeedExportUiState()
 ) {
     val isStreaming: Boolean
         get() = connectionStatus == ConnectionStatus.CONNECTING ||
@@ -107,6 +115,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     private val prefsRepo = SeedLinkPreferencesRepository(application.applicationContext)
     private val seedLinkClient = SeedLinkClient()
+    private val miniSeedDiskCache = RawMiniSeedDiskCache(application.applicationContext)
 
     private val buffers = ConcurrentHashMap<String, TraceChannelBuffer>()
     private val renderSignal = Channel<Unit>(Channel.CONFLATED)
@@ -402,6 +411,9 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         } ?: return
 
         buffer.appendRecord(rec)
+        packet.rawPayload?.let { bytes ->
+            miniSeedDiskCache.writeRecord(rec.streamKey, rec.startTimeMs, rec.endTimeMs, bytes)
+        }
         packetCounter.incrementAndGet()
         recentPacketRateCounter.incrementAndGet()
         recentDecodeMicros.set(packet.decodeDurationMicros)
@@ -652,9 +664,101 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun clearMiniSeedExportFeedback() {
+        _uiState.update { it.copy(miniSeedExportState = MiniSeedExportUiState()) }
+    }
+
+    fun exportStationMiniSeed(
+        streamKey: StreamKey,
+        durationMinutes: Int,
+        destinationUri: Uri
+    ) {
+        val allStreams = _uiState.value.streams
+        val sameStationStreams = allStreams.filter { it.stationId == streamKey.stationId }
+        val targetStreams = if (sameStationStreams.size in 2..3) {
+            sameStationStreams
+        } else {
+            listOf(streamKey)
+        }
+
+        val strings = currentStrings()
+        _uiState.update {
+            it.copy(
+                miniSeedExportState = MiniSeedExportUiState(
+                    isExporting = true,
+                    statusMessage = strings.exportingMiniSeedLabel,
+                    error = null
+                )
+            )
+        }
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val durationMs = durationMinutes.toLong() * 60_000L
+            val startMs = now - durationMs
+            val endMs = now
+
+            val streamIds = targetStreams.map { it.id }
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openOutputStream(destinationUri)?.use { out ->
+                        miniSeedDiskCache.exportStreams(streamIds, startMs, endMs, out)
+                    } ?: error("Tidak dapat membuka file tujuan")
+                }
+            }
+
+            val s = currentStrings()
+            _uiState.update { current ->
+                result.fold(
+                    onSuccess = { count ->
+                        if (count > 0) {
+                            current.copy(
+                                miniSeedExportState = MiniSeedExportUiState(
+                                    isExporting = false,
+                                    statusMessage = String.format(Locale.US, s.miniSeedExportSuccessPattern, count, durationMinutes),
+                                    error = null
+                                )
+                            )
+                        } else {
+                            current.copy(
+                                miniSeedExportState = MiniSeedExportUiState(
+                                    isExporting = false,
+                                    statusMessage = null,
+                                    error = s.miniSeedExportNoData
+                                )
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        current.copy(
+                            miniSeedExportState = MiniSeedExportUiState(
+                                isExporting = false,
+                                statusMessage = null,
+                                error = String.format(Locale.US, s.miniSeedExportFailedPattern, err.message ?: err.javaClass.simpleName)
+                            )
+                        )
+                    }
+                )
+            }
+        }
+    }
+
     fun applyServerConfig(host: String, port: Int?, streams: List<StreamKey>, startAfterApply: Boolean = true) {
         val cleanHost = host.trim()
-        val cleanStreams = streams.distinctBy { it.id }.take(StreamKey.MAX_ACTIVE_STREAMS)
+        val uniqueStations = streams.map { it.stationId }.distinct()
+        val candidateStreams = if (uniqueStations.size == 1 && streams.size == 1) {
+            val staId = uniqueStations.first()
+            val entry = _uiState.value.stationCatalog[staId] ?: _uiState.value.serverCatalogState.stations.firstOrNull { it.stationId == staId }
+            if (entry != null) {
+                val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(entry)
+                if (triaxial.size >= 2) triaxial else streams
+            } else {
+                streams
+            }
+        } else {
+            streams
+        }
+        val cleanStreams = candidateStreams.distinctBy { it.id }.take(StreamKey.MAX_ACTIVE_STREAMS)
 
         buffers.clear()
         packetCounter.set(0L)
@@ -805,6 +909,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
     fun removeStream(streamKey: StreamKey) {
         val wasStreaming = _uiState.value.isStreaming
         buffers.remove(streamKey.id)
+        miniSeedDiskCache.clearCacheForStream(streamKey.id)
 
         var remainingCount = 0
         _uiState.update { current ->
@@ -834,6 +939,7 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearAllStreams() {
         buffers.clear()
+        miniSeedDiskCache.clearAllCache()
         packetCounter.set(0L)
         recentPacketRateCounter.set(0L)
         currentPps = 0f
@@ -897,9 +1003,11 @@ class ScrttvViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             val s = currentStrings()
-            val newXmlStreams = parsedStations
-                .mapNotNull { Sc3mlInventoryParser.selectPreferredXmlStream(it) }
-                .distinctBy { it.id }
+            val newXmlStreams = if (parsedStations.size == 1) {
+                Sc3mlInventoryParser.selectTriaxialStreams(parsedStations.first())
+            } else {
+                parsedStations.mapNotNull { Sc3mlInventoryParser.selectPreferredXmlStream(it) }
+            }.distinctBy { it.id }
 
             if (newXmlStreams.isNotEmpty()) {
                 val activeLang = _uiState.value.appLanguage

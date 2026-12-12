@@ -249,6 +249,64 @@ object Sc3mlInventoryParser {
         }
     }
 
+    /**
+     * Selects up to 3 components (Z, N, E or Z, 1, 2) for a single station,
+     * defaulting to SH? instruments with fallback to BH?, HH?, EH?, or any available triaxial group.
+     */
+    fun selectTriaxialStreams(entry: StationCatalogEntry): List<com.example.seisrttv.data.model.StreamKey> {
+        if (entry.channels.isEmpty()) return emptyList()
+
+        fun componentOrder(ch: String): Int = when (ch.lastOrNull()?.uppercaseChar()) {
+            'Z' -> 0
+            'N', '1' -> 1
+            'E', '2' -> 2
+            else -> 3
+        }
+
+        val candidatePrefixes = listOf("SH", "BH", "HH", "EH")
+        for (prefix in candidatePrefixes) {
+            val matches = entry.channels.filter {
+                it.channel.length >= 2 && it.channel.take(2).equals(prefix, ignoreCase = true)
+            }
+            if (matches.isNotEmpty()) {
+                val byLoc = matches.groupBy { it.location }
+                val preferredLoc = byLoc.keys.sortedWith(
+                    compareBy({ if (it == "00" || it.isBlank()) 0 else 1 }, { it })
+                ).firstOrNull()
+                val locChannels = (if (preferredLoc != null) byLoc[preferredLoc] else null) ?: matches
+                val distinctChannels = locChannels.distinctBy { it.channel.uppercase() }
+                    .sortedWith(compareBy({ componentOrder(it.channel) }, { it.channel }))
+
+                if (distinctChannels.isNotEmpty()) {
+                    return distinctChannels.take(3).map { ch ->
+                        com.example.seisrttv.data.model.StreamKey(
+                            network = entry.network,
+                            station = entry.station,
+                            location = ch.location,
+                            channel = ch.channel,
+                            sampleRateHz = ch.sampleRateHz
+                        )
+                    }
+                }
+            }
+        }
+
+        // Fallback: any 3 channels or all available
+        val fallbackList = entry.channels.distinctBy { "${it.location}.${it.channel}".uppercase() }
+            .sortedWith(compareBy({ channelPriority(it.channel) }, { componentOrder(it.channel) }, { it.channel }))
+            .take(3)
+
+        return fallbackList.map { ch ->
+            com.example.seisrttv.data.model.StreamKey(
+                network = entry.network,
+                station = entry.station,
+                location = ch.location,
+                channel = ch.channel,
+                sampleRateHz = ch.sampleRateHz
+            )
+        }
+    }
+
     internal fun channelPriority(code: String): Int = when {
         code.equals("SHZ", ignoreCase = true) -> 0
         code.equals("BHZ", ignoreCase = true) -> 1

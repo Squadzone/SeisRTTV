@@ -385,6 +385,9 @@ fun ScrttvScreen(
                     ) {
                         viewModel.extractDetailPoints(key)
                     }
+                    val stationSiblings = remember(selectedTrace.streamKey.stationId, uiState.traces) {
+                        uiState.traces.filter { it.streamKey.stationId == selectedTrace.streamKey.stationId }
+                    }
                     Box(
                         modifier = Modifier
                             .weight(0.36f)
@@ -401,6 +404,12 @@ fun ScrttvScreen(
                             canRemoveStream = true,
                             onRemoveStream = { viewModel.removeStream(key) },
                             onDismiss = { viewModel.selectTraceForDetail(null) },
+                            siblingTraces = stationSiblings,
+                            onSelectComponent = { newKey -> viewModel.selectTraceForDetail(newKey) },
+                            exportState = uiState.miniSeedExportState,
+                            onExportMiniSeed = { targetKey, durationMins, uri ->
+                                viewModel.exportStationMiniSeed(targetKey, durationMins, uri)
+                            },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
@@ -422,6 +431,9 @@ fun ScrttvScreen(
                 ) {
                     viewModel.extractDetailPoints(key)
                 }
+                val stationSiblings = remember(selectedTrace.streamKey.stationId, uiState.traces) {
+                    uiState.traces.filter { it.streamKey.stationId == selectedTrace.streamKey.stationId }
+                }
                 TraceDetailSheet(
                     trace = selectedTrace,
                     points = detailPoints,
@@ -429,7 +441,13 @@ fun ScrttvScreen(
                     language = uiState.appLanguage,
                     canRemoveStream = true,
                     onRemoveStream = { viewModel.removeStream(key) },
-                    onDismiss = { viewModel.selectTraceForDetail(null) }
+                    onDismiss = { viewModel.selectTraceForDetail(null) },
+                    siblingTraces = stationSiblings,
+                    onSelectComponent = { newKey -> viewModel.selectTraceForDetail(newKey) },
+                    exportState = uiState.miniSeedExportState,
+                    onExportMiniSeed = { targetKey, durationMins, uri ->
+                        viewModel.exportStationMiniSeed(targetKey, durationMins, uri)
+                    }
                 )
             }
         }

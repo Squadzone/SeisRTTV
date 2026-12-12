@@ -410,6 +410,27 @@ fun ServerConfigSheet(
                                     } else {
                                         if (draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS) {
                                             catalogNotice = String.format(Locale.US, strings.errMaxStreamsReachedCatalogPattern, StreamKey.MAX_ACTIVE_STREAMS)
+                                        } else if (draftStreams.isEmpty()) {
+                                            val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(stationEntry)
+                                            if (triaxial.size >= 2) {
+                                                draftStreams.addAll(triaxial)
+                                                selectedChannelByStation[stationEntry.stationId] = stationEntry.channels.firstOrNull { it.channel == triaxial.first().channel } ?: chosenChannel
+                                                catalogNotice = String.format(Locale.US, strings.modeTriaxialActivePattern, stationEntry.station, triaxial.joinToString(", ") { it.channel })
+                                                applyError = null
+                                            } else {
+                                                draftStreams.add(
+                                                    StreamKey(
+                                                        network = stationEntry.network,
+                                                        station = stationEntry.station,
+                                                        location = chosenChannel.location,
+                                                        channel = chosenChannel.channel,
+                                                        sampleRateHz = chosenChannel.sampleRateHz
+                                                    )
+                                                )
+                                                selectedChannelByStation[stationEntry.stationId] = chosenChannel
+                                                catalogNotice = null
+                                                applyError = null
+                                            }
                                         } else {
                                             draftStreams.add(
                                                 StreamKey(

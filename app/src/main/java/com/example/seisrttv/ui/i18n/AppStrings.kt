@@ -156,7 +156,21 @@ data class AppStrings(
     val layoutListLabel: String,
     val layoutGridLabel: String,
     val toggleLayoutDesc: String,
-    val desktopShortcutsHint: String
+    val desktopShortcutsHint: String,
+
+    // MiniSEED 3-in-1 Export & 1-Station 3-Component Mode
+    val exportingMiniSeedLabel: String,
+    val miniSeedExportSuccessPattern: String,
+    val miniSeedExportNoData: String,
+    val miniSeedExportFailedPattern: String,
+    val cardExportMiniSeedTitle: String,
+    val cardExportMiniSeedDesc: String,
+    val btnExportMiniSeed: String,
+    val labelCustomDuration: String,
+    val minutesUnit: String,
+    val modeTriaxialActivePattern: String,
+    val combinedTriaxialExportNotice: String,
+    val componentSwitcherLabel: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -304,7 +318,20 @@ val IndonesianStrings = AppStrings(
     layoutListLabel = "1-Kolom",
     layoutGridLabel = "Grid 2x",
     toggleLayoutDesc = "Ubah tata letak 1 kolom atau grid 2 kolom",
-    desktopShortcutsHint = "Pintasan: Spasi (Mulai/Stop) • ←/→ (Geser UTC) • Esc (Tutup) • F1 (Panduan)"
+    desktopShortcutsHint = "Pintasan: Spasi (Mulai/Stop) • ←/→ (Geser UTC) • Esc (Tutup) • F1 (Panduan)",
+
+    exportingMiniSeedLabel = "Mengekspor paket MiniSEED...",
+    miniSeedExportSuccessPattern = "Berhasil mengekspor %d blok MiniSEED (%d menit).",
+    miniSeedExportNoData = "Belum ada paket MiniSEED pada rentang durasi ini. Pastikan stream telah berjalan.",
+    miniSeedExportFailedPattern = "Gagal mengekspor MiniSEED (%s)",
+    cardExportMiniSeedTitle = "Unduh Berkas MiniSEED (.mseed)",
+    cardExportMiniSeedDesc = "Simpan data gelombang instrumen ke format biner MiniSEED 2.4 standar.",
+    btnExportMiniSeed = "Unduh MiniSEED",
+    labelCustomDuration = "Durasi Kustom (Menit):",
+    minutesUnit = "menit",
+    modeTriaxialActivePattern = "Mode 1 Stasiun: 3 Komponen aktif untuk %s (%s)",
+    combinedTriaxialExportNotice = "Ketiga komponen (%s) akan digabungkan ke dalam 1 berkas .mseed",
+    componentSwitcherLabel = "Pilih Komponen:"
 )
 
 val EnglishStrings = AppStrings(
@@ -452,7 +479,20 @@ val EnglishStrings = AppStrings(
     layoutListLabel = "1-Column",
     layoutGridLabel = "2x Grid",
     toggleLayoutDesc = "Switch between 1-column list and 2-column grid layout",
-    desktopShortcutsHint = "Shortcuts: Space (Start/Stop) • ←/→ (Pan UTC) • Esc (Close) • F1 (Handbook)"
+    desktopShortcutsHint = "Shortcuts: Space (Start/Stop) • ←/→ (Pan UTC) • Esc (Close) • F1 (Handbook)",
+
+    exportingMiniSeedLabel = "Exporting MiniSEED packets...",
+    miniSeedExportSuccessPattern = "Successfully exported %d MiniSEED blocks (%d min).",
+    miniSeedExportNoData = "No MiniSEED packets available in this time range. Ensure the stream is running.",
+    miniSeedExportFailedPattern = "Failed to export MiniSEED (%s)",
+    cardExportMiniSeedTitle = "Download MiniSEED File (.mseed)",
+    cardExportMiniSeedDesc = "Save instrument waveform data in standard binary MiniSEED 2.4 format.",
+    btnExportMiniSeed = "Download MiniSEED",
+    labelCustomDuration = "Custom Duration (Minutes):",
+    minutesUnit = "min",
+    modeTriaxialActivePattern = "1-Station Mode: 3 Components active for %s (%s)",
+    combinedTriaxialExportNotice = "All 3 components (%s) will be bundled into 1 .mseed file",
+    componentSwitcherLabel = "Select Component:"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

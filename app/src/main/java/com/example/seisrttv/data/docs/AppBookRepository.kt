@@ -96,6 +96,30 @@ object AppBookRepository {
                                 "Anda tetap dapat mengganti channel per stasiun kapan saja melalui tab Aktif.",
                                 "Kapasitas maksimum stream aktif mendukung hingga 60 stasiun secara bersamaan."
                             )
+                        ),
+                        BookSection(
+                            heading = "2.3 Mode 1 Stasiun 3 Komponen (Triaksial Otomatis)",
+                            paragraphs = listOf(
+                                "Ketika Anda hanya memilih 1 stasiun dari tab Katalog server atau hanya mengimpor 1 file stasiun XML, SeisRTTV secara otomatis mengaktifkan mode 3 komponen (triaksial Z, N, E).",
+                                "Sistem memprioritaskan channel short-period SH? (SHZ, SHN, SHE), dan jika tidak tersedia akan otomatis melakukan fallback berjenjang ke broad-band BH?, high-broadband HH?, atau extremely-short-period EH?."
+                            ),
+                            bullets = listOf(
+                                "Ketiga komponen langsung ditampilkan bersamaan pada layar utama osiloskop.",
+                                "Memudahkan pemantauan polarisasi gelombang P (vertikal Z) dan gelombang S/Surface (horizontal N dan E) secara real-time.",
+                                "Jika stasiun kedua ditambahkan, sistem kembali ke mode multi-stasiun 1 komponen per stasiun secara cerdas."
+                            )
+                        ),
+                        BookSection(
+                            heading = "2.4 Ekspor MiniSEED (.mseed) Durasi Kustom (3-in-1)",
+                            paragraphs = listOf(
+                                "SeisRTTV menyediakan fitur unduh data mentah MiniSEED 2.4 berstandar seismologi internasional langsung dari panel detail stasiun.",
+                                "Semua paket biner 512-byte mentah dari server SeedLink disimpan ke rolling cache penyimpanan internal perangkat, sehingga tidak membebani memori RAM Android dan bebas risiko kehabisan memori (Zero RAM OOM)."
+                            ),
+                            bullets = listOf(
+                                "Pilihan Durasi Fleksibel: Tersedia opsi durasi cepat (5m, 15m, 30m, 1 jam, 3 jam) serta input menit kustom manual.",
+                                "Penggabungan 3 Komponen (3-in-1): Untuk stasiun dalam mode 3 komponen, ketiga channel (Z, N, E) digabungkan menjadi satu berkas .mseed tunggal tersinkronisasi kronologis.",
+                                "Integrasi SAF Android: Disimpan langsung ke direktori Download atau folder pilihan Anda via Storage Access Framework, langsung siap dianalisis di ObsPy, SeisComP, SAC, atau Geopsy."
+                            )
                         )
                     )
                 ),
@@ -150,6 +174,18 @@ object AppBookRepository {
                                 "Deteksi Flatline: Mengenali sinyal datar akibat sensor terlepas atau macet.",
                                 "Clipping ADC & Spike Elektronik: Mendeteksi kejenuhan digitizer atau lonjakan noise sesaat.",
                                 "DC Offset & Kelengkapan Paket: Mengukur pergeseran baseline dan persentase celah data (gap)."
+                            )
+                        ),
+                        BookSection(
+                            heading = "4.3 Analisis Sinyal per Komponen Triaksial",
+                            paragraphs = listOf(
+                                "Pada panel detail stasiun yang memiliki mode 3 komponen, disediakan chip switcher komponen (Z, N, E) untuk beralih inspeksi secara instan.",
+                                "Setiap komponen dianalisis secara terpisah sehingga operator dapat memeriksa rasio Signal-to-Noise (SNR), offset DC, dan kejernihan sinyal pada sumbu horizontal dan vertikal secara independen."
+                            ),
+                            bullets = listOf(
+                                "Komponen Z (Vertikal): Ideal untuk mendeteksi onset kedatangan gelombang kompresi P awal dan estimasi waktu tiba.",
+                                "Komponen N & E (Horizontal): Sensitif terhadap gelombang geser S dan gelombang permukaan Love/Rayleigh untuk penentuan arah polarisasi.",
+                                "Metrik Kualitas Lengkap: Memberikan pembacaan puncak amplitudo, RMS count, deteksi clipping, dan status kesehatan masing-masing komponen."
                             )
                         )
                     )
@@ -251,6 +287,30 @@ object AppBookRepository {
                                 "Switch any station's channel at any time from the Active tab.",
                                 "Supports up to 60 concurrent active station streams."
                             )
+                        ),
+                        BookSection(
+                            heading = "2.3 Single-Station 3-Component Mode (Automatic Triaxial)",
+                            paragraphs = listOf(
+                                "When selecting only one station from the server Catalog or importing a single XML station inventory, SeisRTTV automatically switches into 3-component triaxial mode (Z, N, E).",
+                                "The engine prioritizes short-period SH? channels (SHZ, SHN, SHE), with seamless fallback to broad-band BH?, high-broadband HH?, or extremely-short-period EH? channels."
+                            ),
+                            bullets = listOf(
+                                "All three orthogonal components are rendered simultaneously on the main oscilloscope viewport.",
+                                "Facilitates real-time analysis of P-wave polarization (vertical Z) versus S-wave / Surface-wave arrivals (horizontal N and E).",
+                                "Adding a second station automatically adapts the display back to multi-station single-channel monitoring."
+                            )
+                        ),
+                        BookSection(
+                            heading = "2.4 Custom-Duration MiniSEED (.mseed) Export (3-in-1)",
+                            paragraphs = listOf(
+                                "SeisRTTV provides built-in raw MiniSEED 2.4 data export directly from the station detail inspector.",
+                                "Raw 512-byte binary records received from the SeedLink stream are cached to a dedicated rolling local disk ring, eliminating RAM footprint and avoiding Out-Of-Memory (OOM) conditions."
+                            ),
+                            bullets = listOf(
+                                "Flexible Duration Options: Choose quick presets (5m, 15m, 30m, 1h, 3h) or input an exact custom duration in minutes.",
+                                "Synchronized 3-in-1 Merging: For 3-component stations, all three channels (Z, N, E) are merged chronologically into a single synchronized .mseed file.",
+                                "Android SAF Integration: Saves directly to device storage via Android Storage Access Framework, fully compatible with ObsPy, SeisComP, SAC, and Geopsy."
+                            )
                         )
                     )
                 ),
@@ -305,6 +365,18 @@ object AppBookRepository {
                                 "Flatline Detection: Flags zero-variance traces from disconnected or stalled sensors.",
                                 "ADC Clipping & Spikes: Identifies digitizer saturation and electronic transients.",
                                 "DC Offset & Completeness: Monitors baseline drift and packet gap percentages."
+                            )
+                        ),
+                        BookSection(
+                            heading = "4.3 Triaxial Per-Component Signal Inspection",
+                            paragraphs = listOf(
+                                "In 3-component mode, the station detail sheet features interactive component switcher chips (Z, N, E) to toggle between channels seamlessly.",
+                                "Each component is evaluated independently, providing targeted metrics for signal-to-noise ratio, baseline stability, and digitizer clipping."
+                            ),
+                            bullets = listOf(
+                                "Z Component: Optimized for initial P-wave arrival detection and onset phase timing.",
+                                "N & E Components: Essential for transverse and radial motion analysis, S-wave arrivals, and Rayleigh/Love surface wave dispersion.",
+                                "Comprehensive Metrics: Displays peak amplitude, RMS count, clipping indicators, and signal health per channel."
                             )
                         )
                     )

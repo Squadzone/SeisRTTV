@@ -51,7 +51,8 @@ data class SeedLinkPacket(
     val sequence: String,
     val record: MiniSeedRecord,
     val receivedAtMs: Long,
-    val decodeDurationMicros: Long
+    val decodeDurationMicros: Long,
+    val rawPayload: ByteArray? = null
 )
 
 /**
@@ -236,7 +237,8 @@ class SeedLinkClient {
                             sequence = seq,
                             record = record,
                             receivedAtMs = receivedAt,
-                            decodeDurationMicros = decodeMicros
+                            decodeDurationMicros = decodeMicros,
+                            rawPayload = payloadBuf.copyOf()
                         )
                     )
                     if ((++burstYieldCounter and 31) == 0) {

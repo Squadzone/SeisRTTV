@@ -34,3 +34,28 @@
 **[EN]** When network connectivity is lost, SeisRTTV listens via `ConnectivityManager` and instantly triggers reconnection attempts once internet access returns. It computes the exact end timestamp (`lastEndTimeMs`) for each station and resumes streaming from the exact point of interruption using SeedLink `TIME` commands, ensuring seamless data recovery without lag.
 
 **[ID]** Ketika koneksi jaringan terputus, SeisRTTV mendengarkan via `ConnectivityManager` dan langsung memicu upaya penyambungan ulang begitu akses internet kembali. Aplikasi menghitung stempel waktu akhir (`lastEndTimeMs`) yang tepat untuk setiap stasiun dan melanjutkan streaming tepat dari titik interupsi menggunakan perintah `TIME` SeedLink, memastikan pemulihan data mulus tanpa lag.
+
+---
+
+### 3.5 Single-Station 3-Component Mode & Component Inspection
+**[EN]** When only 1 station is selected in the server catalog or a single StationXML file is imported, SeisRTTV automatically switches into 3-component triaxial mode:
+- Priority order: `SH?` (`SHZ, SHN, SHE`) -> `BH?` -> `HH?` -> `EH?`.
+- In the station detail sheet, interactive component switcher chips (`Z`, `N`, `E`) allow operators to inspect signal quality, amplitude, baseline DC offset, and clipping for each channel individually.
+
+**[ID]** Ketika hanya 1 stasiun yang dipilih dari katalog server atau hanya 1 file StationXML yang diimpor, SeisRTTV otomatis mengaktifkan mode 1 stasiun 3 komponen (triaksial):
+- Urutan prioritas: `SH?` (`SHZ, SHN, SHE`) -> `BH?` -> `HH?` -> `EH?`.
+- Pada panel detail stasiun, chip switcher komponen (`Z`, `N`, `E`) memungkinkan operator menginspeksi kualitas sinyal, amplitudo puncak, offset DC baseline, dan clipping untuk tiap komponen secara mandiri.
+
+---
+
+### 3.6 Custom-Duration MiniSEED File Download (3-in-1 Export)
+**[EN]** Operators can download raw MiniSEED (`.mseed`) files from the station detail inspector:
+- Quick duration presets: 5 min, 15 min, 30 min, 1 hr, 3 hr, plus manual custom minute input.
+- For 3-component stations, all three channels (`Z`, `N`, `E`) are merged chronologically into a single `.mseed` file (e.g. `GE_WLF_3C.mseed`).
+- Uses Android Storage Access Framework (`CreateDocument`) to allow direct saving to the Downloads folder or SD card without broad storage permissions.
+
+**[ID]** Operator dapat mengunduh berkas MiniSEED mentah (`.mseed`) langsung dari panel detail stasiun:
+- Opsi durasi cepat: 5 menit, 15 menit, 30 menit, 1 jam, 3 jam, serta input menit kustom manual.
+- Untuk stasiun 3 komponen, ketiga channel (`Z`, `N`, `E`) digabungkan secara kronologis menjadi satu berkas `.mseed` tunggal (contoh: `GE_WLF_3C.mseed`).
+- Menggunakan Android Storage Access Framework (`CreateDocument`) untuk menyimpan berkas langsung ke folder Download atau penyimpanan eksternal tanpa memerlukan izin penyimpanan berbahaya.
+
