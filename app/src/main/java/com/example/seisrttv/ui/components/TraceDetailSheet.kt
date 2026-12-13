@@ -6,8 +6,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +35,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
@@ -38,6 +44,8 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -58,9 +67,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.text.input.KeyboardType
 import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.ui.MiniSeedExportUiState
@@ -150,25 +161,11 @@ fun TraceDetailContent(
 ) {
     var cursorFraction by remember(trace.streamKey.id) { mutableStateOf<Float?>(null) }
     var zoomLevel by remember(trace.streamKey.id) { mutableFloatStateOf(1f) }
-    val displayedPoints = remember(points, zoomLevel, cursorFraction) {
-        if (points.size < 2 || zoomLevel <= 1f) {
-            points
-        } else {
-            val tStart = points.first().first
-            val tEnd = points.last().first
-            val totalSpan = (tEnd - tStart).toFloat()
-            if (totalSpan <= 0f) {
-                points
-            } else {
-                val zoomedSpan = totalSpan / zoomLevel
-                val centerTime = tStart + (cursorFraction ?: 0.5f) * totalSpan
-                val zoomedStart = (centerTime - zoomedSpan / 2f).coerceAtLeast(tStart.toFloat()).toLong()
-                val zoomedEnd = (centerTime + zoomedSpan / 2f).coerceAtMost(tEnd.toFloat()).toLong()
-                val filtered = points.filter { it.first in zoomedStart..zoomedEnd }
-                if (filtered.size >= 2) filtered else points
-            }
-        }
+    var zoomCenterFraction by remember(trace.streamKey.id) { mutableFloatStateOf(0.5f) }
+    val zoomedSlice = remember(points, zoomLevel, zoomCenterFraction) {
+        computeZoomedWaveformSlice(points, zoomLevel, zoomCenterFraction)
     }
+    val displayedPoints = zoomedSlice.points
     val palette = MaterialTheme.observatoryPalette
     val strings = LocalAppStrings.current
 
@@ -247,12 +244,8 @@ fun TraceDetailContent(
             }
         }
 
-        val inspectedPoint = remember(cursorFraction, points) {
-            val frac = cursorFraction
-            if (frac != null && points.isNotEmpty()) {
-                val idx = (frac * (points.size - 1)).toInt().coerceIn(0, points.lastIndex)
-                points[idx]
-            } else null
+        val inspectedPoint = remember(cursorFraction, zoomedSlice) {
+            findNearestPointForCursor(zoomedSlice, cursorFraction)
         }
 
         Row(
@@ -286,44 +279,146 @@ fun TraceDetailContent(
             }
         }
 
+        val visibleDurationSec = ((zoomedSlice.visibleEndMs - zoomedSlice.visibleStartMs) / 1000L).coerceAtLeast(0L)
+        val durationSpanText = if (visibleDurationSec >= 60L) {
+            val mins = visibleDurationSec / 60L
+            val secs = visibleDurationSec % 60L
+            if (secs > 0L) "${mins}m ${secs}s" else "${mins}m"
+        } else {
+            "${visibleDurationSec}s"
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = String.format(Locale.US, "%s %.1fx", strings.zoomLevelLabel, zoomLevel),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.cyan,
-                fontWeight = FontWeight.Bold
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(
-                    onClick = { zoomLevel = (zoomLevel - 0.5f).coerceAtLeast(1f) },
-                    enabled = zoomLevel > 1f,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(30.dp).testTag("btn_zoom_out")
-                ) {
-                    Text(strings.zoomOutLabel)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = String.format(Locale.US, "%s %.1fx • %s", strings.zoomLevelLabel, zoomLevel, durationSpanText),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.cyan,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (zoomLevel > 1.01f) {
+                    ZoomControlChip(
+                        onClick = {
+                            val step = 0.25f / zoomLevel
+                            val half = 0.5f / zoomLevel
+                            zoomCenterFraction = (zoomedSlice.clampedCenterFraction - step).coerceIn(half, 1f - half)
+                        },
+                        enabled = zoomedSlice.clampedCenterFraction > (0.5f / zoomLevel) + 0.002f,
+                        testTag = "btn_zoom_pan_left"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronLeft,
+                            contentDescription = "Geser kiri",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                OutlinedButton(
-                    onClick = { zoomLevel = 1f },
-                    enabled = zoomLevel > 1f,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(30.dp).testTag("btn_zoom_reset")
+                ZoomControlChip(
+                    onClick = {
+                        val oldZoom = zoomLevel
+                        val oldHalf = 0.5f / oldZoom
+                        val curCenter = zoomedSlice.clampedCenterFraction
+                        val absCursor = cursorFraction?.let { (curCenter - oldHalf) + (it * (2f * oldHalf)) }
+
+                        val rawZoom = oldZoom / 1.5f
+                        val newZoom = if (rawZoom <= 1.15f) 1f else rawZoom
+                        val newHalf = 0.5f / newZoom
+                        val newCenter = curCenter.coerceIn(newHalf, 1f - newHalf)
+                        zoomLevel = newZoom
+                        zoomCenterFraction = newCenter
+                        if (absCursor != null) {
+                            cursorFraction = ((absCursor - (newCenter - newHalf)) / (2f * newHalf)).coerceIn(0f, 1f)
+                        }
+                    },
+                    enabled = zoomLevel > 1.01f,
+                    testTag = "btn_zoom_out"
                 ) {
-                    Text(strings.zoomResetLabel)
+                    Icon(
+                        imageVector = Icons.Outlined.ZoomOut,
+                        contentDescription = strings.zoomOutLabel,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                OutlinedButton(
-                    onClick = { zoomLevel = (zoomLevel + 0.5f).coerceAtMost(5f) },
-                    enabled = zoomLevel < 5f,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(30.dp).testTag("btn_zoom_in")
+                ZoomControlChip(
+                    onClick = {
+                        val oldZoom = zoomLevel
+                        val oldHalf = 0.5f / oldZoom
+                        val curCenter = zoomedSlice.clampedCenterFraction
+                        val absCursor = cursorFraction?.let { (curCenter - oldHalf) + (it * (2f * oldHalf)) }
+                        zoomLevel = 1f
+                        zoomCenterFraction = 0.5f
+                        if (absCursor != null) {
+                            cursorFraction = absCursor.coerceIn(0f, 1f)
+                        }
+                    },
+                    enabled = zoomLevel > 1.01f,
+                    testTag = "btn_zoom_reset"
                 ) {
-                    Text(strings.zoomInLabel)
+                    Text(
+                        text = "1x",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                ZoomControlChip(
+                    onClick = {
+                        val oldZoom = zoomLevel
+                        val newZoom = (oldZoom * 1.5f).coerceAtMost(16f)
+                        val oldHalf = 0.5f / oldZoom
+                        val curCenter = zoomedSlice.clampedCenterFraction
+                        val absCursor = cursorFraction?.let { (curCenter - oldHalf) + (it * (2f * oldHalf)) }
+                        val targetCenter = absCursor ?: curCenter
+
+                        zoomLevel = newZoom
+                        val newHalf = 0.5f / newZoom
+                        val clampedCenter = targetCenter.coerceIn(newHalf, 1f - newHalf)
+                        zoomCenterFraction = clampedCenter
+                        if (absCursor != null) {
+                            cursorFraction = ((absCursor - (clampedCenter - newHalf)) / (2f * newHalf)).coerceIn(0f, 1f)
+                        }
+                    },
+                    enabled = zoomLevel < 15.9f,
+                    testTag = "btn_zoom_in"
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ZoomIn,
+                        contentDescription = strings.zoomInLabel,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (zoomLevel > 1.01f) {
+                    ZoomControlChip(
+                        onClick = {
+                            val step = 0.25f / zoomLevel
+                            val half = 0.5f / zoomLevel
+                            zoomCenterFraction = (zoomedSlice.clampedCenterFraction + step).coerceIn(half, 1f - half)
+                        },
+                        enabled = zoomedSlice.clampedCenterFraction < 1f - (0.5f / zoomLevel) - 0.002f,
+                        testTag = "btn_zoom_pan_right"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = "Geser kanan",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
+
+        val latestZoom by rememberUpdatedState(zoomLevel)
+        val latestCenter by rememberUpdatedState(zoomedSlice.clampedCenterFraction)
 
         Box(
             modifier = Modifier
@@ -332,18 +427,39 @@ fun TraceDetailContent(
                 .clip(RoundedCornerShape(10.dp))
                 .background(palette.bg)
                 .border(1.dp, palette.border, RoundedCornerShape(10.dp))
-                .pointerInput(displayedPoints) {
-                    detectTapGestures { offset ->
-                        if (size.width > 0) {
-                            cursorFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        }
-                    }
-                }
-                .pointerInput(displayedPoints) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        if (size.width > 0) {
-                            cursorFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var isMultiTouch = false
+                        var lastSinglePos = down.position
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                isMultiTouch = true
+                                val zoomChange = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                if (zoomChange != 1f || pan.x != 0f) {
+                                    val newZoom = (latestZoom * zoomChange).coerceIn(1f, 16f)
+                                    val deltaCenter = if (size.width > 0) -(pan.x / size.width.toFloat()) / newZoom else 0f
+                                    val newHalf = 0.5f / newZoom
+                                    zoomLevel = if (newZoom <= 1.05f) 1f else newZoom
+                                    zoomCenterFraction = (latestCenter + deltaCenter).coerceIn(newHalf, 1f - newHalf)
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            } else if (pressed.size == 1 && !isMultiTouch) {
+                                val change = pressed.first()
+                                lastSinglePos = change.position
+                                if (size.width > 0) {
+                                    cursorFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                }
+                                if (change.positionChanged()) {
+                                    change.consume()
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (!isMultiTouch && size.width > 0) {
+                            cursorFraction = (lastSinglePos.x / size.width.toFloat()).coerceIn(0f, 1f)
                         }
                     }
                 }
@@ -360,6 +476,14 @@ fun TraceDetailContent(
                     end = Offset(w, midY),
                     strokeWidth = 1.dp.toPx()
                 )
+                listOf(0.25f, 0.5f, 0.75f).forEach { gx ->
+                    drawLine(
+                        color = palette.gridLine.copy(alpha = 0.5f),
+                        start = Offset(w * gx, 0f),
+                        end = Offset(w * gx, h),
+                        strokeWidth = 0.8.dp.toPx()
+                    )
+                }
 
                 if (displayedPoints.size >= 2) {
                     var peak = 1f
@@ -367,8 +491,8 @@ fun TraceDetailContent(
                         val a = abs(p.second)
                         if (a > peak) peak = a
                     }
-                    val tStart = displayedPoints.first().first
-                    val tSpan = max(1L, displayedPoints.last().first - tStart).toFloat()
+                    val tStart = zoomedSlice.visibleStartMs
+                    val tSpan = max(1L, zoomedSlice.visibleEndMs - tStart).toFloat()
                     val maxAmpPx = h * 0.44f
 
                     val path = Path()
@@ -404,6 +528,47 @@ fun TraceDetailContent(
                         strokeWidth = 1.5.dp.toPx()
                     )
                 }
+            }
+        }
+
+        if (points.size >= 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = UtcTimeFormatter.formatHms(zoomedSlice.visibleStartMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
+                if (zoomLevel > 1.01f) {
+                    val startFrac = (zoomedSlice.clampedCenterFraction - 0.5f / zoomLevel).coerceIn(0f, 1f)
+                    val widthFrac = (1f / zoomLevel).coerceIn(0.05f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
+                            .align(Alignment.CenterVertically)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(palette.border)
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val left = size.width * startFrac
+                            val thumbW = size.width * widthFrac
+                            drawRect(
+                                color = palette.cyan,
+                                topLeft = Offset(left, 0f),
+                                size = androidx.compose.ui.geometry.Size(thumbW, size.height)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = UtcTimeFormatter.formatHms(zoomedSlice.visibleEndMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textMuted
+                )
             }
         }
 
@@ -933,5 +1098,117 @@ private fun MiniSeedExportCard(
             }
         }
     }
+}
+
+@Composable
+private fun ZoomControlChip(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    val palette = MaterialTheme.observatoryPalette
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(8.dp),
+        color = if (enabled) palette.surfaceElevated else palette.surface,
+        contentColor = if (enabled) palette.cyan else palette.textMuted.copy(alpha = 0.45f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (enabled) palette.cyan.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.5f)
+        ),
+        modifier = Modifier
+            .heightIn(min = 38.dp)
+            .widthIn(min = 38.dp)
+            .testTag(testTag)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            content()
+        }
+    }
+}
+
+internal data class ZoomedWaveformSlice(
+    val points: List<Pair<Long, Float>>,
+    val visibleStartMs: Long,
+    val visibleEndMs: Long,
+    val clampedCenterFraction: Float
+)
+
+internal fun computeZoomedWaveformSlice(
+    allPoints: List<Pair<Long, Float>>,
+    zoomLevel: Float,
+    centerFraction: Float
+): ZoomedWaveformSlice {
+    if (allPoints.size < 2) {
+        val t = allPoints.firstOrNull()?.first ?: 0L
+        return ZoomedWaveformSlice(allPoints, t, t, 0.5f)
+    }
+    val tMin = allPoints.first().first
+    val tMax = allPoints.last().first
+    val totalSpan = (tMax - tMin).coerceAtLeast(1L)
+    val safeZoom = zoomLevel.coerceIn(1f, 16f)
+    if (safeZoom <= 1.01f) {
+        return ZoomedWaveformSlice(allPoints, tMin, tMax, 0.5f)
+    }
+
+    val halfSpanFrac = 0.5f / safeZoom
+    val clampedCenter = centerFraction.coerceIn(halfSpanFrac, 1f - halfSpanFrac)
+    val visibleSpan = (totalSpan / safeZoom).toLong().coerceAtLeast(100L)
+    val centerMs = tMin + (clampedCenter * totalSpan).toLong()
+    val maxStartMs = (tMax - visibleSpan).coerceAtLeast(tMin)
+    val visibleStartMs = (centerMs - visibleSpan / 2L).coerceIn(tMin, maxStartMs)
+    val visibleEndMs = (visibleStartMs + visibleSpan).coerceAtMost(tMax)
+
+    val filtered = ArrayList<Pair<Long, Float>>()
+    var lastBefore: Pair<Long, Float>? = null
+    var firstAfter: Pair<Long, Float>? = null
+    for (p in allPoints) {
+        when {
+            p.first < visibleStartMs -> lastBefore = p
+            p.first > visibleEndMs -> {
+                if (firstAfter == null) firstAfter = p
+                break
+            }
+            else -> filtered.add(p)
+        }
+    }
+    if (lastBefore != null && (visibleStartMs - lastBefore.first) <= 3_000L) {
+        filtered.add(0, lastBefore)
+    }
+    if (firstAfter != null && (firstAfter.first - visibleEndMs) <= 3_000L) {
+        filtered.add(firstAfter)
+    }
+
+    return ZoomedWaveformSlice(
+        points = filtered,
+        visibleStartMs = visibleStartMs,
+        visibleEndMs = visibleEndMs,
+        clampedCenterFraction = clampedCenter
+    )
+}
+
+internal fun findNearestPointForCursor(
+    slice: ZoomedWaveformSlice,
+    cursorFraction: Float?
+): Pair<Long, Float>? {
+    if (cursorFraction == null || slice.points.isEmpty()) return null
+    val span = (slice.visibleEndMs - slice.visibleStartMs).coerceAtLeast(1L)
+    val targetTimeMs = slice.visibleStartMs + (cursorFraction.coerceIn(0f, 1f) * span).toLong()
+    var best = slice.points.first()
+    var bestDiff = abs(best.first - targetTimeMs)
+    for (i in 1 until slice.points.size) {
+        val p = slice.points[i]
+        val diff = abs(p.first - targetTimeMs)
+        if (diff < bestDiff) {
+            best = p
+            bestDiff = diff
+        }
+    }
+    return best
 }
 

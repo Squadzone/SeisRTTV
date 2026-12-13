@@ -91,6 +91,7 @@ import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.data.xml.Sc3mlInventoryParser
 import com.example.seisrttv.ui.InventoryImportUiState
 import com.example.seisrttv.ui.ServerCatalogUiState
+import com.example.seisrttv.ui.i18n.AppStrings
 import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 import java.util.Locale
@@ -387,90 +388,32 @@ fun ServerConfigSheet(
                                 },
                                 onSelectChannelForStation = { stationEntry, channelEntry ->
                                     selectedChannelByStation[stationEntry.stationId] = channelEntry
-                                    val existingIdx = draftStreams.indexOfFirst { it.stationId == stationEntry.stationId }
-                                    if (existingIdx >= 0) {
-                                        draftStreams[existingIdx] = StreamKey(
-                                            network = stationEntry.network,
-                                            station = stationEntry.station,
-                                            location = channelEntry.location,
-                                            channel = channelEntry.channel,
-                                            sampleRateHz = channelEntry.sampleRateHz
+                                    val firstIdx = draftStreams.indexOfFirst { it.stationId == stationEntry.stationId }
+                                    if (firstIdx >= 0) {
+                                        draftStreams.removeAll { it.stationId == stationEntry.stationId }
+                                        draftStreams.add(
+                                            firstIdx.coerceIn(0, draftStreams.size),
+                                            StreamKey(
+                                                network = stationEntry.network,
+                                                station = stationEntry.station,
+                                                location = channelEntry.location,
+                                                channel = channelEntry.channel,
+                                                sampleRateHz = channelEntry.sampleRateHz
+                                            )
                                         )
                                     }
                                     catalogNotice = null
                                 },
                                 onToggleStation = { stationEntry, chosenChannel ->
-                                    val existingIndices = draftStreams.indices.filter {
-                                        draftStreams[it].stationId == stationEntry.stationId
-                                    }
-                                    if (existingIndices.isNotEmpty()) {
-                                        draftStreams.removeAll { it.stationId == stationEntry.stationId }
-                                        catalogNotice = null
-                                        applyError = null
-                                    } else {
-                                        if (draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS) {
-                                            catalogNotice = String.format(Locale.US, strings.errMaxStreamsReachedCatalogPattern, StreamKey.MAX_ACTIVE_STREAMS)
-                                        } else if (draftStreams.isEmpty()) {
-                                            val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(stationEntry)
-                                            if (triaxial.size >= 2) {
-                                                draftStreams.addAll(triaxial)
-                                                selectedChannelByStation[stationEntry.stationId] = stationEntry.channels.firstOrNull { it.channel == triaxial.first().channel } ?: chosenChannel
-                                                catalogNotice = String.format(Locale.US, strings.modeTriaxialActivePattern, stationEntry.station, triaxial.joinToString(", ") { it.channel })
-                                                applyError = null
-                                            } else {
-                                                draftStreams.add(
-                                                    StreamKey(
-                                                        network = stationEntry.network,
-                                                        station = stationEntry.station,
-                                                        location = chosenChannel.location,
-                                                        channel = chosenChannel.channel,
-                                                        sampleRateHz = chosenChannel.sampleRateHz
-                                                    )
-                                                )
-                                                selectedChannelByStation[stationEntry.stationId] = chosenChannel
-                                                catalogNotice = null
-                                                applyError = null
-                                            }
-                                        } else {
-                                            val activeStationIds = draftStreams.map { it.stationId }.distinct()
-                                            if (activeStationIds.size == 1) {
-                                                draftStreams.clear()
-                                                val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(stationEntry)
-                                                if (triaxial.size >= 2) {
-                                                    draftStreams.addAll(triaxial)
-                                                    selectedChannelByStation[stationEntry.stationId] = stationEntry.channels.firstOrNull { it.channel == triaxial.first().channel } ?: chosenChannel
-                                                    catalogNotice = String.format(Locale.US, strings.modeTriaxialActivePattern, stationEntry.station, triaxial.joinToString(", ") { it.channel })
-                                                    applyError = null
-                                                } else {
-                                                    draftStreams.add(
-                                                        StreamKey(
-                                                            network = stationEntry.network,
-                                                            station = stationEntry.station,
-                                                            location = chosenChannel.location,
-                                                            channel = chosenChannel.channel,
-                                                            sampleRateHz = chosenChannel.sampleRateHz
-                                                        )
-                                                    )
-                                                    selectedChannelByStation[stationEntry.stationId] = chosenChannel
-                                                    catalogNotice = null
-                                                    applyError = null
-                                                }
-                                            } else {
-                                                draftStreams.add(
-                                                    StreamKey(
-                                                        network = stationEntry.network,
-                                                        station = stationEntry.station,
-                                                        location = chosenChannel.location,
-                                                        channel = chosenChannel.channel,
-                                                        sampleRateHz = chosenChannel.sampleRateHz
-                                                    )
-                                                )
-                                                selectedChannelByStation[stationEntry.stationId] = chosenChannel
-                                                catalogNotice = null
-                                                applyError = null
-                                            }
-                                        }
-                                    }
+                                    catalogNotice = toggleCatalogStationSelection(
+                                        draftStreams = draftStreams,
+                                        stationEntry = stationEntry,
+                                        chosenChannel = chosenChannel,
+                                        catalogStations = serverCatalogState.stations,
+                                        selectedChannelByStation = selectedChannelByStation,
+                                        strings = strings
+                                    )
+                                    applyError = null
                                 }
                             )
                         }
@@ -1066,7 +1009,7 @@ private fun ServerCatalogTabContent(
     val palette = MaterialTheme.observatoryPalette
     val strings = LocalAppStrings.current
     val activeStreamMap by remember(draftStreams) {
-        derivedStateOf { draftStreams.associateBy { it.stationId } }
+        derivedStateOf { draftStreams.distinctBy { it.stationId }.associateBy { it.stationId } }
     }
 
     val networkCounts by remember(serverCatalogState.stations) {
@@ -1507,3 +1450,103 @@ private fun ChannelPickerPill(
         }
     }
 }
+
+internal fun toggleCatalogStationSelection(
+    draftStreams: MutableList<StreamKey>,
+    stationEntry: StationCatalogEntry,
+    chosenChannel: ChannelCatalogEntry,
+    catalogStations: List<StationCatalogEntry>,
+    selectedChannelByStation: MutableMap<String, ChannelCatalogEntry>,
+    strings: AppStrings
+): String? {
+    val alreadyExists = draftStreams.any { it.stationId == stationEntry.stationId }
+    if (alreadyExists) {
+        draftStreams.removeAll { it.stationId == stationEntry.stationId }
+        val remainingStationIds = draftStreams.map { it.stationId }.distinct()
+        if (remainingStationIds.size == 1 && draftStreams.size == 1) {
+            val remainingId = remainingStationIds.first()
+            val remainingEntry = catalogStations.firstOrNull { it.stationId == remainingId }
+            if (remainingEntry != null) {
+                val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(remainingEntry)
+                if (triaxial.size >= 2) {
+                    draftStreams.clear()
+                    draftStreams.addAll(triaxial)
+                    selectedChannelByStation[remainingEntry.stationId] =
+                        remainingEntry.channels.firstOrNull {
+                            it.channel.equals(triaxial.first().channel, ignoreCase = true)
+                        } ?: remainingEntry.channels.first()
+                    return String.format(
+                        Locale.US,
+                        strings.modeTriaxialActivePattern,
+                        remainingEntry.station,
+                        triaxial.joinToString(", ") { it.channel }
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    if (draftStreams.isEmpty()) {
+        val triaxial = Sc3mlInventoryParser.selectTriaxialStreams(stationEntry)
+        return if (triaxial.size >= 2) {
+            draftStreams.addAll(triaxial)
+            selectedChannelByStation[stationEntry.stationId] =
+                stationEntry.channels.firstOrNull {
+                    it.channel.equals(triaxial.first().channel, ignoreCase = true)
+                } ?: chosenChannel
+            String.format(
+                Locale.US,
+                strings.modeTriaxialActivePattern,
+                stationEntry.station,
+                triaxial.joinToString(", ") { it.channel }
+            )
+        } else {
+            draftStreams.add(
+                StreamKey(
+                    network = stationEntry.network,
+                    station = stationEntry.station,
+                    location = chosenChannel.location,
+                    channel = chosenChannel.channel,
+                    sampleRateHz = chosenChannel.sampleRateHz
+                )
+            )
+            selectedChannelByStation[stationEntry.stationId] = chosenChannel
+            null
+        }
+    }
+
+    val existingStationIds = draftStreams.map { it.stationId }.distinct()
+    if (existingStationIds.size == 1) {
+        val firstStaId = existingStationIds.first()
+        val firstStaStreams = draftStreams.filter { it.stationId == firstStaId }
+        if (firstStaStreams.size > 1) {
+            val preferred = selectedChannelByStation[firstStaId]
+            val kept = firstStaStreams.firstOrNull {
+                preferred != null &&
+                    it.channel.equals(preferred.channel, ignoreCase = true) &&
+                    it.location.equals(preferred.location, ignoreCase = true)
+            } ?: firstStaStreams.first()
+            val insertIdx = draftStreams.indexOfFirst { it.stationId == firstStaId }.coerceAtLeast(0)
+            draftStreams.removeAll { it.stationId == firstStaId }
+            draftStreams.add(insertIdx.coerceIn(0, draftStreams.size), kept)
+        }
+    }
+
+    if (draftStreams.size >= StreamKey.MAX_ACTIVE_STREAMS) {
+        return String.format(Locale.US, strings.errMaxStreamsReachedCatalogPattern, StreamKey.MAX_ACTIVE_STREAMS)
+    }
+
+    draftStreams.add(
+        StreamKey(
+            network = stationEntry.network,
+            station = stationEntry.station,
+            location = chosenChannel.location,
+            channel = chosenChannel.channel,
+            sampleRateHz = chosenChannel.sampleRateHz
+        )
+    )
+    selectedChannelByStation[stationEntry.stationId] = chosenChannel
+    return null
+}
+
