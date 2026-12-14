@@ -174,7 +174,16 @@ data class AppStrings(
     val zoomLevelLabel: String,
     val zoomInLabel: String,
     val zoomOutLabel: String,
-    val zoomResetLabel: String
+    val zoomResetLabel: String,
+
+    // Public SeedLink server dropdown & manual host mode
+    val serverSelectorLabel: String,
+    val selectServerPlaceholder: String,
+    val manualHostOptionLabel: String,
+    val manualHostOptionDesc: String,
+    val activePublicHostBadgePattern: String,
+    val editHostManualBtn: String,
+    val serverSelectorDropdownDesc: String
 )
 
 val IndonesianStrings = AppStrings(
@@ -339,7 +348,15 @@ val IndonesianStrings = AppStrings(
     zoomLevelLabel = "Tingkat Zoom:",
     zoomInLabel = "Zoom In (+)",
     zoomOutLabel = "Zoom Out (-)",
-    zoomResetLabel = "Reset (1x)"
+    zoomResetLabel = "Reset (1x)",
+
+    serverSelectorLabel = "Sumber Server SeedLink",
+    selectServerPlaceholder = "Pilih server publik atau input manual...",
+    manualHostOptionLabel = "Input Manual (Host / IP)",
+    manualHostOptionDesc = "Ketik nama domain atau alamat IP server SeedLink sendiri",
+    activePublicHostBadgePattern = "Host aktif: %s",
+    editHostManualBtn = "Ubah Manual",
+    serverSelectorDropdownDesc = "Pilih server SeedLink publik"
 )
 
 val EnglishStrings = AppStrings(
@@ -504,7 +521,15 @@ val EnglishStrings = AppStrings(
     zoomLevelLabel = "Zoom Level:",
     zoomInLabel = "Zoom In (+)",
     zoomOutLabel = "Zoom Out (-)",
-    zoomResetLabel = "Reset (1x)"
+    zoomResetLabel = "Reset (1x)",
+
+    serverSelectorLabel = "SeedLink Server Source",
+    selectServerPlaceholder = "Choose public server or manual input...",
+    manualHostOptionLabel = "Manual Input (Host / IP)",
+    manualHostOptionDesc = "Enter a custom SeedLink hostname or IP address",
+    activePublicHostBadgePattern = "Active host: %s",
+    editHostManualBtn = "Edit Manual",
+    serverSelectorDropdownDesc = "Select public SeedLink server"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

@@ -3,6 +3,7 @@ package com.example.seisrttv
 import com.example.seisrttv.data.docs.AppBookRepository
 import com.example.seisrttv.data.model.AppLanguage
 import com.example.seisrttv.data.model.ChannelCatalogEntry
+import com.example.seisrttv.data.model.PublicSeedLinkCatalog
 import com.example.seisrttv.data.model.StationCatalogEntry
 import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.data.xml.Sc3mlInventoryParser
@@ -193,6 +194,52 @@ class TriaxialAndMiniSeedExportTest {
             assertFalse(strings.zoomInLabel.isBlank())
             assertFalse(strings.zoomOutLabel.isBlank())
             assertFalse(strings.zoomResetLabel.isBlank())
+            assertFalse(strings.serverSelectorLabel.isBlank())
+            assertFalse(strings.selectServerPlaceholder.isBlank())
+            assertFalse(strings.manualHostOptionLabel.isBlank())
+            assertFalse(strings.manualHostOptionDesc.isBlank())
+            assertFalse(strings.editHostManualBtn.isBlank())
+            assertFalse(strings.serverSelectorDropdownDesc.isBlank())
         }
+    }
+
+    @Test
+    fun publicSeedLinkCatalog_excludesRaspberryAndIncludesPrimaryPublicServers() {
+        val servers = PublicSeedLinkCatalog.servers
+        assertTrue(servers.isNotEmpty())
+
+        val hosts = servers.map { it.host.lowercase() }
+        assertTrue(hosts.contains("geofon.gfz-potsdam.de"))
+        assertTrue(hosts.contains("rtserve.earthscope.org"))
+        assertTrue(hosts.contains("eida.orfeus-eu.org"))
+        assertTrue(hosts.contains("cwbpub.cr.usgs.gov"))
+
+        servers.forEach { server ->
+            assertFalse(server.host.contains("raspberry", ignoreCase = true))
+            assertFalse(server.name.contains("raspberry", ignoreCase = true))
+            assertFalse(server.id.contains("raspberry", ignoreCase = true))
+            assertTrue(server.defaultPort in 1..65535)
+        }
+    }
+
+    @Test
+    fun publicSeedLinkCatalog_resolvesModeAndFillsPortAutomatically() {
+        assertFalse(PublicSeedLinkCatalog.resolveInitialManualMode(""))
+        assertFalse(PublicSeedLinkCatalog.resolveInitialManualMode("  GEOFON.GFZ-POTSDAM.DE "))
+        assertTrue(PublicSeedLinkCatalog.resolveInitialManualMode("192.168.1.50"))
+        assertTrue(PublicSeedLinkCatalog.resolveInitialManualMode("custom.seedlink.org"))
+
+        val earthScope = PublicSeedLinkCatalog.findMatchingServer("rtserve.earthscope.org")
+        assertNotNull(earthScope)
+
+        val presetState = PublicSeedLinkCatalog.selectPreset(earthScope!!)
+        assertEquals("rtserve.earthscope.org", presetState.host)
+        assertEquals("18000", presetState.portText)
+        assertFalse(presetState.isManualMode)
+
+        val manualState = PublicSeedLinkCatalog.selectManualMode("10.0.0.15", "18500")
+        assertEquals("10.0.0.15", manualState.host)
+        assertEquals("18500", manualState.portText)
+        assertTrue(manualState.isManualMode)
     }
 }

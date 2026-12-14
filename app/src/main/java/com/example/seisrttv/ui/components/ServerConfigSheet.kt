@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -41,6 +42,8 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sensors
@@ -53,12 +56,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,18 +86,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.seisrttv.data.model.AppLanguage
 import com.example.seisrttv.data.model.ChannelCatalogEntry
+import com.example.seisrttv.data.model.PublicSeedLinkCatalog
+import com.example.seisrttv.data.model.PublicSeedLinkServer
 import com.example.seisrttv.data.model.StationCatalogEntry
 import com.example.seisrttv.data.model.StreamKey
 import com.example.seisrttv.data.xml.Sc3mlInventoryParser
 import com.example.seisrttv.ui.InventoryImportUiState
 import com.example.seisrttv.ui.ServerCatalogUiState
 import com.example.seisrttv.ui.i18n.AppStrings
+import com.example.seisrttv.ui.i18n.EnglishStrings
 import com.example.seisrttv.ui.i18n.LocalAppStrings
 import com.example.ui.theme.observatoryPalette
 import java.util.Locale
@@ -129,6 +140,9 @@ fun ServerConfigSheet(
     var selectedTab by remember { mutableStateOf(ConfigTab.SERVER) }
     var host by remember { mutableStateOf(currentHost) }
     var portText by remember { mutableStateOf(currentPort?.toString() ?: "") }
+    var isManualHostMode by remember {
+        mutableStateOf(PublicSeedLinkCatalog.resolveInitialManualMode(currentHost))
+    }
     val draftStreams = remember { mutableStateListOf<StreamKey>().apply { addAll(currentStreams) } }
     var applyError by remember { mutableStateOf<String?>(null) }
 
@@ -294,9 +308,24 @@ fun ServerConfigSheet(
                             ServerSourceTabContent(
                                 host = host,
                                 portText = portText,
+                                isManualHostMode = isManualHostMode,
                                 draftCount = draftStreams.size,
                                 inventoryImportState = inventoryImportState,
                                 isFetchingCatalog = serverCatalogState.isLoading,
+                                onSelectPublicServer = { preset ->
+                                    val next = PublicSeedLinkCatalog.selectPreset(preset)
+                                    host = next.host
+                                    portText = next.portText
+                                    isManualHostMode = next.isManualMode
+                                    applyError = null
+                                },
+                                onSelectManualHostMode = {
+                                    val next = PublicSeedLinkCatalog.selectManualMode(host, portText)
+                                    host = next.host
+                                    portText = next.portText
+                                    isManualHostMode = next.isManualMode
+                                    applyError = null
+                                },
                                 onHostChange = {
                                     host = it
                                     applyError = null
@@ -562,13 +591,17 @@ fun ServerConfigSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ServerSourceTabContent(
     host: String,
     portText: String,
+    isManualHostMode: Boolean,
     draftCount: Int,
     inventoryImportState: InventoryImportUiState,
     isFetchingCatalog: Boolean,
+    onSelectPublicServer: (PublicSeedLinkServer) -> Unit,
+    onSelectManualHostMode: () -> Unit,
     onHostChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
     onFillDefaultPort: () -> Unit,
@@ -578,6 +611,15 @@ private fun ServerSourceTabContent(
 ) {
     val palette = MaterialTheme.observatoryPalette
     val strings = LocalAppStrings.current
+    val language = if (strings === EnglishStrings) AppLanguage.ENGLISH else AppLanguage.INDONESIAN
+    val matchedPreset = remember(host) { PublicSeedLinkCatalog.findMatchingServer(host) }
+    var serverMenuExpanded by remember { mutableStateOf(false) }
+
+    val dropdownDisplayValue = when {
+        isManualHostMode -> strings.manualHostOptionLabel
+        matchedPreset != null -> matchedPreset.name
+        else -> ""
+    }
 
     Column(
         modifier = Modifier
@@ -585,20 +627,198 @@ private fun ServerSourceTabContent(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ExposedDropdownMenuBox(
+            expanded = serverMenuExpanded,
+            onExpandedChange = { serverMenuExpanded = it },
+            modifier = Modifier.fillMaxWidth()
         ) {
             OutlinedTextField(
-                value = host,
-                onValueChange = onHostChange,
-                label = { Text(strings.hostLabel) },
-                placeholder = { Text("geofon.gfz-potsdam.de") },
+                value = dropdownDisplayValue,
+                onValueChange = {},
+                readOnly = true,
                 singleLine = true,
+                label = { Text(strings.serverSelectorLabel) },
+                placeholder = { Text(strings.selectServerPlaceholder) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isManualHostMode) Icons.Outlined.Edit else Icons.Outlined.Dns,
+                        contentDescription = strings.serverSelectorDropdownDesc,
+                        tint = if (isManualHostMode || matchedPreset != null) palette.cyan else palette.textMuted
+                    )
+                },
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = serverMenuExpanded)
+                },
                 modifier = Modifier
-                    .weight(2.2f)
-                    .testTag("seedlink_host_input")
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
+                    .fillMaxWidth()
+                    .testTag("seedlink_server_dropdown")
             )
+
+            ExposedDropdownMenu(
+                expanded = serverMenuExpanded,
+                onDismissRequest = { serverMenuExpanded = false },
+                containerColor = palette.surfaceElevated
+            ) {
+                PublicSeedLinkCatalog.servers.forEach { preset ->
+                    val isSelected = !isManualHostMode && matchedPreset?.id == preset.id
+                    DropdownMenuItem(
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = preset.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) palette.cyan else palette.textPrimary
+                                )
+                                Text(
+                                    text = "${preset.host}:${preset.defaultPort} • ${preset.regionFor(language)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = palette.cyan
+                                )
+                            }
+                        } else null,
+                        onClick = {
+                            serverMenuExpanded = false
+                            onSelectPublicServer(preset)
+                        },
+                        modifier = Modifier.testTag("server_preset_item_${preset.id}")
+                    )
+                }
+
+                HorizontalDivider(color = palette.border)
+
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = if (isManualHostMode) palette.cyan else palette.textSecondary
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = strings.manualHostOptionLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isManualHostMode) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isManualHostMode) palette.cyan else palette.textPrimary
+                            )
+                            Text(
+                                text = strings.manualHostOptionDesc,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    },
+                    trailingIcon = if (isManualHostMode) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = palette.cyan
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        serverMenuExpanded = false
+                        onSelectManualHostMode()
+                    },
+                    modifier = Modifier.testTag("server_manual_mode_item")
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isManualHostMode) {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = onHostChange,
+                    label = { Text(strings.hostLabel) },
+                    placeholder = { Text("geofon.gfz-potsdam.de") },
+                    singleLine = true,
+                    trailingIcon = if (host.isNotBlank()) {
+                        {
+                            IconButton(
+                                onClick = { onHostChange("") },
+                                modifier = Modifier.testTag("clear_manual_host_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = strings.clearSearchDesc,
+                                    tint = palette.textMuted
+                                )
+                            }
+                        }
+                    } else null,
+                    modifier = Modifier
+                        .weight(2.2f)
+                        .testTag("seedlink_host_input")
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(2.2f)
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(palette.surfaceElevated)
+                        .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = strings.hostLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted
+                        )
+                        Text(
+                            text = host.trim().ifBlank { "--" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (host.isNotBlank()) palette.cyan else palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(
+                        onClick = onSelectManualHostMode,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("switch_to_manual_host_button")
+                    ) {
+                        Text(
+                            text = strings.editHostManualBtn,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.cyan,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = portText,
                 onValueChange = onPortChange,
@@ -612,7 +832,7 @@ private fun ServerSourceTabContent(
             )
         }
 
-        if (portText.isBlank()) {
+        AnimatedVisibility(visible = portText.isBlank()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
